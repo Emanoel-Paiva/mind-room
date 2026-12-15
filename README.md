@@ -39,8 +39,8 @@ projetos aparecem em qualquer computador ou celular.
 - **Links**: anexe links nas tarefas. Eles ficam reunidos na aba Links, agrupados por tarefa
 - **Panorama** com totais, projetos em andamento e progresso de cada um
 - **Pomodoro** compacto no canto da tela, que soma o tempo de foco em cada projeto
-- **Login e sincronização**: as mudanças sobem sozinhas e chegam nos outros aparelhos
-- **Funciona sem internet**: guarda tudo no navegador e sincroniza quando a conexão volta
+- **Tudo salvo na sua conta (Supabase)**: nada fica guardado no navegador. Abra em qualquer navegador
+  ou aparelho e seus projetos, metas e anotações estão lá, sem risco de um sobrescrever o outro
 - Clique com o botão direito num projeto, link, meta ou anotação pra editar ou excluir, e no espaço vazio do
   menu lateral pra criar um projeto. O logo leva pro Início
 - Atalhos: `N` cria um projeto, `/` busca, `Espaço` inicia ou pausa o pomodoro

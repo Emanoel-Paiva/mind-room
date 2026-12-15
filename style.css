@@ -1240,3 +1240,11 @@ svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
 }
 .notes-empty:hover { border-color: var(--accent); color: var(--text); }
 .notes-empty svg { width: 22px; height: 22px; }
+
+/* ===== Carregando da conta ===== */
+.load-card { display: flex; flex-direction: column; align-items: center; gap: 16px; max-width: 340px; text-align: center; }
+.load-card p { color: var(--muted); line-height: 1.5; }
+.load-screen.is-error .load-card p { color: #fbbf24; }
+.load-spinner { width: 30px; height: 30px; border-radius: 50%; border: 3px solid rgba(255,255,255,.12); border-top-color: var(--accent); animation: spin .9s linear infinite; }
+.account-btn { position: relative; }
+.account-dot { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 2px var(--bg); }

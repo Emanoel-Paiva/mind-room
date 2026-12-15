@@ -23,6 +23,7 @@ function migrateNotes(d) {
 }
 
 let notesDoc = (() => {
+  if (cloudMode()) return emptyNotes();   // vem da conta ao abrir
   try { return migrateNotes(JSON.parse(localStorage.getItem(NOTES_KEY))); } catch (e) { return emptyNotes(); }
 })();
 
@@ -44,7 +45,7 @@ const Notes = (() => {
 
   function persist() {
     notesDoc.updatedAt = Math.max(Date.now(), (notesDoc.updatedAt || 0) + 1);
-    localStorage.setItem(NOTES_KEY, JSON.stringify(notesDoc));
+    if (!cloudMode()) localStorage.setItem(NOTES_KEY, JSON.stringify(notesDoc));
     Sync.changed();
   }
 
@@ -216,6 +217,6 @@ const Notes = (() => {
     init, render, openMenu,
     busy: () => !!ui.form,
     // Usado pela sincronização
-    replace(data) { notesDoc = migrateNotes(data); localStorage.setItem(NOTES_KEY, JSON.stringify(notesDoc)); },
+    replace(data) { notesDoc = migrateNotes(data); },
   };
 })();

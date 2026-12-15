@@ -6,6 +6,9 @@
      Virou o dia, tudo aparece desmarcado de novo; o histórico continua lá.
    ========================================================= */
 
+// Com o Supabase configurado, tudo fica só na sua conta (o navegador não guarda os dados)
+function cloudMode() { return typeof SUPABASE_URL === "string" && !!SUPABASE_URL && !!SUPABASE_KEY; }
+
 const DAILY_ID = "__daily";
 const DAILY_KEY = "mindroom.daily";
 
@@ -22,6 +25,7 @@ function migrateDaily(d) {
 }
 
 let daily = (() => {
+  if (cloudMode()) return emptyDaily();   // vem da conta ao abrir
   try { return migrateDaily(JSON.parse(localStorage.getItem(DAILY_KEY))); } catch (e) { return emptyDaily(); }
 })();
 
@@ -50,7 +54,7 @@ const Daily = (() => {
     // Guarda só ~1 ano de histórico
     const cut = dayKey(daysAgo(400));
     Object.keys(daily.log).forEach(k => { if (k < cut || !daily.log[k].length) delete daily.log[k]; });
-    localStorage.setItem(DAILY_KEY, JSON.stringify(daily));
+    if (!cloudMode()) localStorage.setItem(DAILY_KEY, JSON.stringify(daily));
     Sync.changed();
   }
 
@@ -238,6 +242,6 @@ const Daily = (() => {
   return {
     init, render, openMenu, busy,
     // Usado pela sincronização
-    replace(data) { daily = migrateDaily(data); localStorage.setItem(DAILY_KEY, JSON.stringify(daily)); },
+    replace(data) { daily = migrateDaily(data); },
   };
 })();

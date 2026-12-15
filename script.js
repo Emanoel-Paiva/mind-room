@@ -163,6 +163,7 @@ function migrate(p) {
 }
 
 function loadProjects() {
+  if (cloudMode()) return [];     // com o Supabase, os projetos vêm da sua conta ao abrir
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw).filter(p => p && p.id !== DAILY_ID && p.id !== NOTES_ID).map(migrate);
@@ -171,7 +172,8 @@ function loadProjects() {
 }
 
 function save() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+  // Sem Supabase, guarda no navegador. Com Supabase, vai só pra sua conta.
+  if (!cloudMode()) localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
   if (state.selectedId) localStorage.setItem(SELECTED_KEY, state.selectedId);
   else localStorage.removeItem(SELECTED_KEY);
   Sync.changed();   // sobe pra sua conta no Supabase (se estiver configurado)
@@ -761,6 +763,7 @@ function deleteProject(anchor) {
 function removeProject(p) {
   if (timer.projectId === p.id) stopTimer(true);
   projects = projects.filter(x => x.id !== p.id);
+  Sync.deleted(p.id);   // só o que você exclui aqui é excluído na sua conta
   if (state.selectedId === p.id) {
     state.view = "home";
     state.selectedId = byRecent(projects)[0]?.id || null;

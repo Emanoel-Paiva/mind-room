@@ -87,17 +87,20 @@ Depois publique o site. No [README](README.md#publicar-no-github-pages) tem o pa
 
 ## Como funciona no dia a dia
 
+- **Tudo fica só na sua conta do Supabase.** O navegador não guarda projetos, metas nem anotações:
+  ao abrir o site, tudo é carregado da conta. Por isso, abrir em outro navegador ou aparelho nunca
+  sobrescreve nem apaga nada.
 - **Primeira vez em cada aparelho:** abra o site, entre com e-mail e senha, e seus projetos aparecem.
 - O botão **Salvo** (no alto, à direita) mostra se está tudo guardado.
-  Clique nele pra **Sincronizar agora** ou **Sair da conta**.
-- **Sem internet** o app continua funcionando. As mudanças sobem sozinhas quando a internet voltar.
-- **Mudou em outro aparelho?** A mudança aparece em até 30 segundos, ou na hora quando você volta pra aba.
-- Se o mesmo projeto for mexido em dois aparelhos ao mesmo tempo, vale o que foi mexido por último.
-- **Primeiro login:** se a conta ainda estiver vazia, os projetos que já estão no navegador sobem pra ela.
-  Se a conta já tiver projetos, os da conta aparecem, e os que estavam no navegador ficam guardados numa
-  cópia de segurança dentro do navegador.
-- **Em computador emprestado**, clique em **Sair da conta** quando terminar. Isso apaga os projetos daquele
-  navegador, mas eles continuam na sua conta.
+  Clique nele pra **Atualizar agora** ou **Sair da conta**.
+- **Precisa de internet** pra abrir. Se a internet cair com o site aberto, o botão mostra "Sem internet" e
+  o que você mudar salva sozinho quando ela voltar (não feche a aba antes disso).
+- **Mudou em outro aparelho?** A mudança aparece em até 15 segundos, ou na hora quando você volta pra aba.
+- Se o mesmo projeto for mexido em dois aparelhos ao mesmo tempo, vale o que foi salvo por último.
+- **Só é excluído da conta o que você exclui** clicando em excluir.
+- **Projetos antigos no navegador:** versões antigas do app guardavam projetos no navegador. Se algum
+  deles não estiver na conta, aparece uma bolinha laranja no botão **Salvo** e a opção
+  **Recuperar projetos deste navegador**.
 
 ## Bom saber
 
