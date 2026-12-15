@@ -874,9 +874,10 @@ svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
   overflow: hidden;
   cursor: pointer;
 }
-.cover-preview .cover-icon { line-height: 1; }
+.cover-preview .cover-icon { line-height: 1; transition: opacity .15s; }
+.cover-preview:hover .cover-icon, .cover-preview:focus-visible .cover-icon { opacity: 0; }
 .cover-hover {
-  position: absolute; inset: 0;
+  position: absolute; inset: 0; z-index: 2;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   background: rgba(0,0,0,.55);
   color: #fff;
