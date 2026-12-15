@@ -1,0 +1,343 @@
+/* =========================================================
+   Login e sincronização com o Supabase
+   - Cada projeto vira uma linha na tabela "projects" (só o dono enxerga, por causa do RLS).
+   - O navegador guarda uma cópia (localStorage), então o app abre rápido e funciona sem internet.
+   - Mudanças sobem sozinhas ~1,5 s depois de salvar; o que mudou em outro aparelho
+     desce ao abrir, ao voltar pra aba e a cada 30 s.
+   - Conflito (mesmo projeto mexido em dois aparelhos): vale o que foi mexido por último.
+   ========================================================= */
+
+const Sync = (() => {
+  const LIB_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+  const K = {
+    pushed: "mindroom.sync.pushed",   // { idDoProjeto: "assinatura" } do que já está no servidor
+    user: "mindroom.sync.user",       // id da conta que usou este navegador por último
+    email: "mindroom.sync.email",
+    backup: "mindroom.backup-local",  // cópia do que havia aqui antes do primeiro login
+  };
+  const configured = typeof SUPABASE_URL === "string" && !!SUPABASE_URL && !!SUPABASE_KEY;
+
+  let sb = null, user = null;
+  let status = "local", message = "";
+  let timer = null, busy = false, again = false, firstSync = false, renderLater = false;
+  let pushed = readJSON(K.pushed, {});
+
+  function readJSON(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; }
+  }
+  function savePushed() { localStorage.setItem(K.pushed, JSON.stringify(pushed)); }
+
+  // "Assinatura" de um projeto: muda sempre que qualquer coisa nele muda
+  function sig(obj) {
+    const s = JSON.stringify(obj);
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return h.toString(36) + "." + s.length;
+  }
+  const isDirty = p => sig(p) !== pushed[p.id];
+  const hasPending = () =>
+    projects.some(isDirty) || Object.keys(pushed).some(id => !projects.some(p => p.id === id));
+
+  function setStatus(s, msg = "") { status = s; message = msg; renderAccount(); }
+
+  /* ---------- Biblioteca do Supabase (baixada só quando precisa) ---------- */
+  let libPromise = null;
+  function loadLib() {
+    if (window.supabase?.createClient) return Promise.resolve();
+    if (!libPromise) {
+      libPromise = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = LIB_URL;
+        s.onload = resolve;
+        s.onerror = () => { libPromise = null; s.remove(); reject(new Error("offline")); };
+        document.head.appendChild(s);
+      });
+    }
+    return libPromise;
+  }
+
+  /* ---------- Login ---------- */
+  function showAuth(msg = "") {
+    const el = document.getElementById("authScreen");
+    el.hidden = false;
+    document.getElementById("authMsg").textContent = msg;
+    document.getElementById("authMsg").className = "auth-msg" + (msg ? " show" : "");
+    const email = document.getElementById("authEmail");
+    if (!email.value) email.value = localStorage.getItem(K.email) || "";
+    (email.value ? document.getElementById("authPass") : email).focus();
+  }
+  function hideAuth() { document.getElementById("authScreen").hidden = true; }
+
+  function authError(err) {
+    const m = (err?.message || "").toLowerCase();
+    if (m.includes("invalid login")) return "E-mail ou senha errados.";
+    if (m.includes("email not confirmed")) return "Esse e-mail ainda não foi confirmado.";
+    if (m.includes("rate limit") || m.includes("too many")) return "Muitas tentativas. Espere um pouco e tente de novo.";
+    if (m.includes("fetch") || m.includes("network") || m === "offline") return "Sem internet. Confira a conexão e tente de novo.";
+    return "Não deu pra entrar: " + (err?.message || "erro desconhecido");
+  }
+
+  async function signIn(email, password) {
+    const btn = document.getElementById("authSubmit");
+    btn.disabled = true;
+    btn.textContent = "Entrando...";
+    try {
+      await loadLib();
+      if (!sb) createClient();
+      const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw error;
+      document.getElementById("authPass").value = "";
+      await afterLogin(data.user);
+    } catch (e) {
+      showAuth(authError(e));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Entrar";
+    }
+  }
+
+  async function afterLogin(u) {
+    if (user && user.id === u.id) { hideAuth(); return; }
+    user = u;
+    localStorage.setItem(K.email, u.email || "");
+    if (localStorage.getItem(K.user) !== u.id) {
+      firstSync = true;          // primeira vez desta conta neste navegador
+      pushed = {};
+    }
+    hideAuth();
+    renderAccount();
+    await sync();
+  }
+
+  function createClient() {
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: "mindroom.auth" },
+    });
+    sb.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") { user = null; renderAccount(); showAuth(); }
+      else if (session?.user && event === "SIGNED_IN" && !user) afterLogin(session.user);
+    });
+  }
+
+  async function signOut(anchor) {
+    if (popConfirm?.anchor === anchor) { closeConfirm(); return; }
+    await sync().catch(() => {});
+    const doIt = async () => {
+      setStatus("syncing");
+      try { await sb?.auth.signOut(); } catch (e) {}
+      // Tira os projetos deste navegador (eles continuam guardados na sua conta)
+      [STORAGE_KEY, SELECTED_KEY, K.pushed, K.user, K.email, K.backup].forEach(k => localStorage.removeItem(k));
+      location.reload();
+    };
+    if (hasPending()) {
+      askConfirm(anchor, "Sair mesmo assim?", "Tem mudança que ainda não foi pro servidor (sem internet?). Ela vai se perder.", doIt);
+    } else doIt();
+  }
+
+  /* ---------- Sincronização ---------- */
+  function schedule(ms = 1500) {
+    if (!user) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => sync().catch(() => {}), ms);
+  }
+
+  async function sync() {
+    if (!user || !sb) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    setStatus("syncing");
+    try {
+      const { data: rows, error } = await sb.from("projects").select("id, data, updated_at, deleted");
+      if (error) throw error;
+      const changed = merge(rows || []);
+      await push();
+      localStorage.setItem(K.user, user.id);
+      firstSync = false;
+      if (changed) applyLocal();
+      setStatus("ok");
+    } catch (e) {
+      console.warn("Sync:", e);
+      if (!navigator.onLine || /fetch|network/i.test(e?.message || "")) setStatus("offline");
+      else if (/jwt|token|auth/i.test(e?.message || "")) { setStatus("error", "Sua sessão expirou. Entre de novo."); showAuth("Sua sessão expirou. Entre de novo."); }
+      else setStatus("error", e?.message || "Erro desconhecido");
+    } finally {
+      busy = false;
+      if (again) { again = false; schedule(300); }
+    }
+  }
+
+  // Junta o que veio do servidor com o que está aqui. Devolve true se algo mudou aqui.
+  function merge(rows) {
+    let changed = false;
+
+    if (firstSync) {
+      const live = rows.filter(r => !r.deleted && r.data);
+      if (live.length) {
+        // A conta já tem projetos: eles substituem os daqui (guardamos uma cópia, por garantia)
+        localStorage.setItem(K.backup, JSON.stringify(projects));
+        projects = live.map(r => migrate(r.data));
+        pushed = Object.fromEntries(projects.map(p => [p.id, sig(p)]));
+        return true;
+      }
+      // Conta vazia: os projetos daqui sobem (no push)
+      return false;
+    }
+
+    for (const r of rows) {
+      const i = projects.findIndex(p => p.id === r.id);
+      const local = projects[i];
+
+      if (r.deleted) {
+        if (local && !(isDirty(local) && (local.updatedAt || 0) > r.updated_at)) {
+          projects.splice(i, 1);
+          changed = true;
+        }
+        if (!local || !projects.includes(local)) delete pushed[r.id];
+        continue;
+      }
+      if (!local) {
+        if (pushed[r.id]) continue;      // foi excluído aqui; a exclusão sobe no push
+        const p = migrate(r.data);
+        projects.push(p);
+        pushed[p.id] = sig(p);
+        changed = true;
+        continue;
+      }
+      if (isDirty(local) && (local.updatedAt || 0) >= r.updated_at) continue;   // o daqui é mais novo
+      const p = migrate(r.data);
+      if (sig(p) !== sig(local)) { projects[i] = p; changed = true; }
+      pushed[p.id] = sig(p);
+    }
+    savePushed();
+    return changed;
+  }
+
+  async function push() {
+    const now = Date.now();
+    const up = projects.filter(isDirty).map(p => ({ s: sig(p), row: {
+      user_id: user.id, id: p.id, data: JSON.parse(JSON.stringify(p)), updated_at: p.updatedAt || now, deleted: false,
+    } }));
+    const gone = Object.keys(pushed).filter(id => !projects.some(p => p.id === id));
+    const rows = [...up.map(u => u.row), ...gone.map(id => ({ user_id: user.id, id, data: null, updated_at: now, deleted: true }))];
+    if (!rows.length) return;
+
+    const { error } = await sb.from("projects").upsert(rows, { onConflict: "user_id,id" });
+    if (error) throw error;
+    up.forEach(u => (pushed[u.row.id] = u.s));
+    gone.forEach(id => delete pushed[id]);
+    savePushed();
+  }
+
+  // Você está no meio de alguma edição? (aí a tela só é redesenhada depois)
+  const uiBusy = () => !!(state.editingDesc || state.editingProjDesc || state.composerOpen || state.linkFormOpen ||
+    !document.getElementById("modal").hidden || popConfirm);
+
+  // Mostra na tela o que veio do servidor (espera se você estiver digitando)
+  function applyLocal() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+    if (uiBusy()) { renderLater = true; return; }
+    renderLater = false;
+    if (!getProject(state.selectedId)) {
+      state.selectedId = byRecent(projects)[0]?.id || null;
+      if (!state.selectedId) state.view = "home";
+    }
+    render();
+  }
+
+  /* ---------- Botão da conta (no alto, à direita) ---------- */
+  const ICONS_SYNC = {
+    ok: '<svg viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4a7.5 7.5 0 0 0-6.65 4.04A6 6 0 0 0 6 20h13a5 5 0 0 0 .35-9.96ZM10 17l-3.5-3.5 1.41-1.41L10 14.17l5.09-5.09 1.41 1.41L10 17Z"/></svg>',
+    syncing: '<svg viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6a6 6 0 0 1 5.65 8.03l1.46 1.46A8 8 0 0 0 12 4Zm0 14a6 6 0 0 1-5.65-8.03L4.89 8.51A8 8 0 0 0 12 20v3l4-4-4-4v3Z"/></svg>',
+    off: '<svg viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46A5.5 5.5 0 0 1 17.5 11v.5H19a3 3 0 0 1 1.65 5.5l1.43 1.43A5 5 0 0 0 19.35 10.04ZM3 5.27l2.75 2.74A6 6 0 0 0 6 20h11.73l2 2L21 20.73 4.27 4 3 5.27ZM7.73 10l8 8H6a4 4 0 0 1 0-8h1.73Z"/></svg>',
+    warn: '<svg viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21Zm12-3h-2v-2h2v2Zm0-4h-2v-4h2v4Z"/></svg>',
+  };
+  const LABEL = {
+    ok: ["ok", "Salvo", "Tudo salvo na sua conta"],
+    syncing: ["syncing", "Salvando...", "Sincronizando com a sua conta"],
+    offline: ["off", "Sem internet", "As mudanças ficam guardadas aqui e sobem quando a internet voltar"],
+    error: ["warn", "Erro ao salvar", "Clique pra ver"],
+  };
+
+  function renderAccount() {
+    const btn = document.getElementById("accountBtn");
+    if (!btn) return;
+    btn.hidden = !configured || !user;
+    if (btn.hidden) return;
+    const [icon, label, title] = LABEL[status] || LABEL.ok;
+    btn.className = `account-btn st-${status}`;
+    btn.innerHTML = `${ICONS_SYNC[icon]}<span>${label}</span>`;
+    btn.title = status === "error" && message ? `${title}\n${message}` : title;
+  }
+
+  function openAccountMenu(btn) {
+    if (ctxMenu?.item === btn) { closeCtxMenu(); return; }
+    closeCtxMenu();
+    closeConfirm();
+    const el = document.createElement("div");
+    el.className = "ctx-menu account-menu";
+    el.innerHTML = `
+      <div class="account-head">
+        <span class="account-avatar">${esc((user?.email || "?")[0].toUpperCase())}</span>
+        <span class="account-mail">${esc(user?.email || "")}</span>
+      </div>
+      ${status === "error" && message ? `<div class="account-err">${esc(message)}</div>` : ""}
+      <button type="button" data-acc="sync">${ICONS_SYNC.syncing}<span>Sincronizar agora</span></button>
+      <button type="button" data-acc="out" class="danger"><svg viewBox="0 0 24 24"><path d="M10 17v-3H3v-4h7V7l5 5-5 5Zm9 2V5h-7V3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7v-2h7Z"/></svg><span>Sair da conta</span></button>`;
+    document.body.appendChild(el);
+    const r = btn.getBoundingClientRect();
+    el.style.top = `${r.bottom + 6}px`;
+    el.style.left = `${Math.max(8, r.right - el.offsetWidth)}px`;
+    btn.classList.add("ctx-open");
+    ctxMenu = { el, item: btn };
+    el.querySelector('[data-acc="sync"]').onclick = () => { closeCtxMenu(); sync(); };
+    el.querySelector('[data-acc="out"]').onclick = () => { closeCtxMenu(); signOut(btn); };
+  }
+
+  /* ---------- Início ---------- */
+  async function init() {
+    const form = document.getElementById("authForm");
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      signIn(document.getElementById("authEmail").value, document.getElementById("authPass").value);
+    });
+    document.getElementById("accountBtn").addEventListener("click", e => openAccountMenu(e.currentTarget));
+    renderAccount();
+    if (!configured) return;     // sem Supabase: o app funciona só neste navegador
+
+    // Nunca entrou neste navegador: mostra o login antes de qualquer coisa
+    const knownUser = localStorage.getItem(K.user);
+    if (!knownUser) showAuth();
+
+    try {
+      await loadLib();
+    } catch (e) {
+      // Sem internet: quem já entrou antes usa a cópia daqui
+      if (knownUser) { user = { id: knownUser, email: localStorage.getItem(K.email) || "" }; setStatus("offline"); }
+      else showAuth("Sem internet. Conecte-se pra entrar.");
+      window.addEventListener("online", () => location.reload(), { once: true });
+      return;
+    }
+    createClient();
+    const { data } = await sb.auth.getSession();
+    if (data.session?.user) await afterLogin(data.session.user);
+    else showAuth();
+
+    setInterval(() => { if (!document.hidden) sync(); }, 30000);
+    window.addEventListener("focus", () => { if (renderLater && !uiBusy()) applyLocal(); sync(); });
+    window.addEventListener("online", () => sync());
+    window.addEventListener("beforeunload", e => {
+      if (user && sb && hasPending()) { sync(); e.preventDefault(); e.returnValue = ""; }
+    });
+  }
+
+  return {
+    init,
+    configured: () => configured,
+    // Chamado pelo save(): sobe as mudanças daqui a pouco
+    changed() {
+      if (renderLater) setTimeout(() => { if (renderLater && !uiBusy()) applyLocal(); }, 0);
+      if (user && sb && hasPending()) schedule();
+    },
+    status: () => status,
+  };
+})();
