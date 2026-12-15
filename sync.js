@@ -14,6 +14,7 @@ const Sync = (() => {
     user: "mindroom.sync.user",       // id da conta que usou este navegador por último
     email: "mindroom.sync.email",
     backup: "mindroom.backup-local",  // cópia do que havia aqui antes do primeiro login
+    name: "mindroom.name.pending",    // nome mudado sem internet, ainda não foi pra conta
   };
   const configured = typeof SUPABASE_URL === "string" && !!SUPABASE_URL && !!SUPABASE_KEY;
 
@@ -110,6 +111,31 @@ const Sync = (() => {
     hideAuth();
     renderAccount();
     await sync();
+    pullName();
+  }
+
+  /* ---------- Seu nome (fica nos dados da conta, não na tabela) ---------- */
+  async function saveName(name) {
+    if (!user || !sb) return;
+    localStorage.setItem(K.name, "1");
+    try {
+      const { error } = await sb.auth.updateUser({ data: { name: name || null } });
+      if (error) throw error;
+      localStorage.removeItem(K.name);
+    } catch (e) { console.warn("Nome:", e); }   // tenta de novo na próxima sincronização
+  }
+
+  async function pullName() {
+    if (!user || !sb) return;
+    if (localStorage.getItem(K.name)) return saveName(localStorage.getItem(NAME_KEY) || "");
+    try {
+      const { data, error } = await sb.auth.getUser();
+      if (error || !data?.user) return;
+      const remote = data.user.user_metadata?.name || "";
+      const local = localStorage.getItem(NAME_KEY) || "";
+      if (remote && remote !== local) { localStorage.setItem(NAME_KEY, remote); renderGreeting(); }
+      else if (!remote && local) saveName(local);     // nome definido antes de entrar: sobe pra conta
+    } catch (e) {}
   }
 
   function createClient() {
@@ -129,7 +155,7 @@ const Sync = (() => {
       setStatus("syncing");
       try { await sb?.auth.signOut(); } catch (e) {}
       // Tira os projetos deste navegador (eles continuam guardados na sua conta)
-      [STORAGE_KEY, SELECTED_KEY, DAILY_KEY, K.pushed, K.user, K.email, K.backup].forEach(k => localStorage.removeItem(k));
+      [STORAGE_KEY, SELECTED_KEY, DAILY_KEY, NAME_KEY, K.name, K.pushed, K.user, K.email, K.backup].forEach(k => localStorage.removeItem(k));
       location.reload();
     };
     if (hasPending()) {
@@ -339,7 +365,7 @@ const Sync = (() => {
     else showAuth();
 
     setInterval(() => { if (!document.hidden) sync(); }, 30000);
-    window.addEventListener("focus", () => { if (renderLater && !uiBusy()) applyLocal(); sync(); });
+    window.addEventListener("focus", () => { if (renderLater && !uiBusy()) applyLocal(); sync(); pullName(); });
     window.addEventListener("online", () => sync());
     window.addEventListener("beforeunload", e => {
       if (user && sb && hasPending()) { sync(); e.preventDefault(); e.returnValue = ""; }
@@ -355,5 +381,6 @@ const Sync = (() => {
       if (user && sb && hasPending()) schedule();
     },
     status: () => status,
+    saveName,
   };
 })();

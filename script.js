@@ -281,8 +281,7 @@ function renderMain() {
 
   renderChips(document.getElementById("mainFilters"), state.mainFilter, "mfilter");
 
-  const h = new Date().getHours();
-  document.getElementById("greeting").textContent = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+  renderGreeting();
 
   // Estatísticas
   const total = projects.length;
@@ -327,6 +326,62 @@ function renderMain() {
        </div>`;
 
 }
+
+/* ---------- Cumprimento: muda com a hora e usa o seu nome ---------- */
+const NAME_KEY = "mindroom.name";
+
+function greetingWord(h = new Date().getHours()) {
+  return h < 5 ? "Boa madrugada" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+}
+
+function renderGreeting() {
+  const el = document.getElementById("greeting");
+  const name = localStorage.getItem(NAME_KEY);
+  el.innerHTML = name
+    ? `${greetingWord()}, <button type="button" class="greet-name" id="greetName" title="Mudar seu nome">${esc(name)}</button>`
+    : `${greetingWord()} <button type="button" class="greet-set" id="greetName">+ Como quer ser chamado?</button>`;
+}
+// Passou das 5h, 12h ou 18h com a tela aberta: troca o cumprimento
+setInterval(() => { if (!popConfirm) renderGreeting(); }, 60000);
+
+function editName(anchor) {
+  if (popConfirm?.anchor === anchor) { closeConfirm(); return; }
+  closeConfirm();
+  const pop = document.createElement("form");
+  pop.className = "confirm-pop link-edit-pop";
+  pop.innerHTML = `
+    <div class="confirm-title">Como quer ser chamado?</div>
+    <label>Seu nome<input type="text" name="who" value="${esc(localStorage.getItem(NAME_KEY) || "")}" maxlength="40" autocomplete="off" placeholder="Ex.: Ana"></label>
+    <div class="confirm-actions">
+      <button type="button" class="confirm-no">Cancelar</button>
+      <button type="submit" class="confirm-save">Salvar</button>
+    </div>`;
+  placePop(pop, anchor, "left");
+  anchor.classList.add("confirming");
+  popConfirm = { pop, anchor };
+  pop.querySelector(".confirm-no").onclick = closeConfirm;
+  pop.addEventListener("submit", e => {
+    e.preventDefault();
+    const name = pop.elements.who.value.trim().replace(/\s+/g, " ");
+    closeConfirm();
+    setName(name);
+    toast(name ? `Prazer, ${name}!` : "Nome removido");
+  });
+  pop.elements.who.focus();
+  pop.elements.who.select();
+}
+
+function setName(name) {
+  if (name) localStorage.setItem(NAME_KEY, name);
+  else localStorage.removeItem(NAME_KEY);
+  renderGreeting();
+  Sync.saveName(name);   // guarda na sua conta, pra aparecer nos outros aparelhos
+}
+
+document.getElementById("greeting").addEventListener("click", e => {
+  const btn = e.target.closest("#greetName");
+  if (btn) editName(btn);
+});
 
 /* ---------- Render: página do projeto (estilo sala de aula) ---------- */
 function statusSelect(t) {

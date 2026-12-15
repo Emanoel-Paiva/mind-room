@@ -28,6 +28,8 @@ projetos aparecem em qualquer computador ou celular.
 - **Projetos** com ícone ilustrado, cor, status (ideia, em andamento, pausado, concluído) e descrição
 - **Tarefas** com status (a fazer, fazendo, bloqueada, concluída), data de entrega e descrição com
   texto rico: negrito, itálico, listas, tamanho de texto e links
+- **Cumprimento** que muda com a hora (boa madrugada, bom dia, boa tarde, boa noite) e usa o seu nome.
+  Clique no nome pra mudar
 - **Metas diárias** no Início: o que você quer fazer todo dia, com um check por dia, sequência de dias
   seguidos e os últimos 7 dias. Virou o dia, tudo aparece desmarcado de novo
 - **Lembretes**: marque um item como *Lembrete* e ele vira só uma anotação, fora da contagem

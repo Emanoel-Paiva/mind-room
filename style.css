@@ -216,6 +216,10 @@ svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
 }
 .main-inner { position: relative; padding: 20px 24px 32px; }
 .greeting { font-size: 28px; margin: 22px 0 18px; }
+.greet-name { font-size: inherit; font-weight: inherit; padding: 0 4px; margin: 0 -4px; border-radius: 6px; transition: background .15s; }
+.greet-name:hover, .greet-name.confirming { background: rgba(255,255,255,.08); }
+.greet-set { font-size: 14px; font-weight: 600; color: var(--muted); padding: 4px 10px; margin-left: 6px; border-radius: 999px; border: 1px dashed var(--border); vertical-align: middle; }
+.greet-set:hover, .greet-set.confirming { color: var(--text); border-color: var(--accent); }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 22px; }
 .stat {
