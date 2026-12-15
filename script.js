@@ -165,7 +165,7 @@ function migrate(p) {
 function loadProjects() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw).map(migrate);
+    if (raw) return JSON.parse(raw).filter(p => p && p.id !== DAILY_ID).map(migrate);
   } catch (e) { console.warn("Dados inválidos, recriando exemplos.", e); }
   return seedProjects().map(migrate);
 }
@@ -907,7 +907,27 @@ function openCtxMenu(item, x, y) {
   };
 }
 
+function openNewMenu(x, y) {
+  closeCtxMenu();
+  closeConfirm();
+  const el = document.createElement("div");
+  el.className = "ctx-menu";
+  el.innerHTML = `<button type="button" data-ctx="new">${ICONS.plus}<span>Novo projeto</span></button>`;
+  document.body.appendChild(el);
+  el.style.left = `${Math.min(x, window.innerWidth - el.offsetWidth - 8)}px`;
+  el.style.top = `${Math.min(y, window.innerHeight - el.offsetHeight - 8)}px`;
+  const list = document.getElementById("projectList");
+  ctxMenu = { el, item: list };      // (o item só serve pro destaque; a lista não ganha fundo)
+  el.querySelector('[data-ctx="new"]').onclick = () => { closeCtxMenu(); openModal(); };
+}
+
 document.addEventListener("contextmenu", e => {
+  const goal = e.target.closest("[data-goal]");
+  if (goal && !goal.classList.contains("editing")) {
+    e.preventDefault();
+    Daily.openMenu(goal, e.clientX, e.clientY);
+    return;
+  }
   const link = e.target.closest("[data-link]");
   if (link && !e.target.closest(".att-x, .link-del, .link-task")) {
     e.preventDefault();
@@ -915,6 +935,12 @@ document.addEventListener("contextmenu", e => {
     return;
   }
   const item = e.target.closest("[data-open]");
+  // Área vazia do menu lateral: "Novo projeto"
+  if (!item && e.target.closest(".sidebar") && !e.target.closest("button, input")) {
+    e.preventDefault();
+    openNewMenu(e.clientX, e.clientY);
+    return;
+  }
   if (!item || e.target.closest("button:not([data-open])")) { closeCtxMenu(); return; }
   e.preventDefault();                       // no lugar do menu do navegador
   openCtxMenu(item, e.clientX, e.clientY);
@@ -1281,14 +1307,17 @@ document.getElementById("projectForm").addEventListener("mousedown", e => {
   if (pickerOpen() && !e.target.closest("#iconPicker, #coverPreview")) closePicker();
 });
 
-document.getElementById("homeBtn").addEventListener("click", () => {
+function goHome() {
   state.view = "home";
   state.mainFilter = "all";
   state.search = "";
   document.getElementById("searchInput").value = "";
   render();
   document.getElementById("main").scrollTo({ top: 0, behavior: "smooth" });
-});
+}
+document.getElementById("homeBtn").addEventListener("click", goHome);
+// Logo e nome no canto superior esquerdo também levam pro Início
+document.getElementById("brandHome").addEventListener("click", goHome);
 
 document.getElementById("searchInput").addEventListener("input", e => {
   state.search = e.target.value.trim().toLowerCase();
@@ -1318,6 +1347,7 @@ document.addEventListener("keydown", e => {
 /* ---------- Início ---------- */
 save();
 render();
+Daily.init();
 Sync.init();
 
 /* ---------- Atualização automática ----------

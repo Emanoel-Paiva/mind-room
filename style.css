@@ -68,7 +68,16 @@ svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
   padding: 0 8px;
 }
 
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; min-width: 200px; }
+.brand { display: flex; align-items: center; min-width: 200px; }
+.brand-link {
+  display: flex; align-items: center; gap: 10px;
+  font-weight: 700; font-size: 16px;
+  padding: 4px 10px 4px 4px; margin-left: -4px;
+  border-radius: 12px;
+  transition: background .15s;
+}
+.brand-link:hover { background: rgba(255,255,255,.06); }
+.brand-link:active { transform: scale(.98); }
 .logo {
   width: 38px; height: 38px;
   border-radius: 9px;
@@ -239,6 +248,73 @@ svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
 .section-head h2 { font-size: 22px; }
 
 #activeSection { margin-bottom: 30px; }
+
+/* ===== Metas diárias ===== */
+.daily { margin-bottom: 30px; }
+.daily-date { display: inline-block; }
+.daily-date::first-letter { text-transform: uppercase; }
+.daily-card {
+  background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.05);
+  border-radius: 10px;
+  padding: 14px;
+}
+.daily-card.all-done { border-color: rgba(34,197,94,.35); }
+.daily-progress { display: flex; align-items: center; gap: 14px; padding: 0 6px 12px; color: var(--muted); font-size: 13px; }
+.daily-progress b { color: var(--text); }
+.daily-progress .mini-bar { flex: 1; max-width: 260px; }
+.all-done .daily-progress .mini-bar > div { background: #22c55e; }
+.daily-list { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.daily-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background .12s;
+}
+.daily-item:hover, .daily-item.ctx-open { background: rgba(255,255,255,.06); }
+.daily-item.editing { cursor: default; background: rgba(255,255,255,.06); }
+.daily-check {
+  width: 24px; height: 24px; flex-shrink: 0;
+  border-radius: 7px;
+  border: 2px solid #5b6577;
+  display: grid; place-items: center;
+  color: transparent;
+  transition: background .15s, border-color .15s, color .15s, transform .1s;
+}
+.daily-item:hover .daily-check:not(.on) { border-color: var(--accent); }
+.daily-check.on { background: #22c55e; border-color: #22c55e; color: #fff; }
+.daily-check svg { width: 16px; height: 16px; }
+.daily-item:active .daily-check { transform: scale(.9); }
+.daily-title { flex: 1; min-width: 0; line-height: 1.4; word-break: break-word; }
+.daily-item.done .daily-title { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(143,154,171,.6); }
+.daily-streak { font-size: 12.5px; font-weight: 700; color: #f59e0b; white-space: nowrap; }
+.daily-week { display: flex; gap: 4px; flex-shrink: 0; }
+.daily-week i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.12); }
+.daily-week i.on { background: #22c55e; }
+.daily-week i.pre { background: transparent; border: 1px dashed rgba(255,255,255,.14); }
+.daily-week i.today { outline: 2px solid rgba(255,255,255,.35); outline-offset: 1px; }
+.daily-tools { display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+.daily-item:hover .daily-tools, .daily-tools:focus-within { opacity: 1; }
+.daily-tools .icon-btn { width: 30px; height: 30px; }
+.daily-tools .icon-btn svg { width: 16px; height: 16px; }
+.daily-input {
+  flex: 1; min-width: 0;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; outline: none;
+}
+.daily-input:focus { border-color: var(--accent); }
+.daily-empty { color: var(--muted); padding: 4px 6px 12px; line-height: 1.5; }
+.daily-add {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 6px; padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--muted); font-weight: 600; font-size: 13.5px;
+}
+.daily-add:hover { color: var(--text); background: rgba(255,255,255,.06); }
+.daily-add svg { width: 18px; height: 18px; }
+.daily-add-form { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+@media (max-width: 700px) { .daily-week { display: none; } }
 
 .card-row {
   display: grid;

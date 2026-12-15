@@ -35,8 +35,11 @@ const Sync = (() => {
     return h.toString(36) + "." + s.length;
   }
   const isDirty = p => sig(p) !== pushed[p.id];
+  // Tudo que sincroniza: os projetos + o documento das metas diárias
+  // (as metas só entram depois de existirem aqui ou no servidor, pra nunca sobrescrever com "vazio")
+  const docs = () => (daily.updatedAt || pushed[DAILY_ID]) ? [...projects, daily] : projects;
   const hasPending = () =>
-    projects.some(isDirty) || Object.keys(pushed).some(id => !projects.some(p => p.id === id));
+    docs().some(isDirty) || Object.keys(pushed).some(id => !docs().some(p => p.id === id));
 
   function setStatus(s, msg = "") { status = s; message = msg; renderAccount(); }
 
@@ -126,7 +129,7 @@ const Sync = (() => {
       setStatus("syncing");
       try { await sb?.auth.signOut(); } catch (e) {}
       // Tira os projetos deste navegador (eles continuam guardados na sua conta)
-      [STORAGE_KEY, SELECTED_KEY, K.pushed, K.user, K.email, K.backup].forEach(k => localStorage.removeItem(k));
+      [STORAGE_KEY, SELECTED_KEY, DAILY_KEY, K.pushed, K.user, K.email, K.backup].forEach(k => localStorage.removeItem(k));
       location.reload();
     };
     if (hasPending()) {
@@ -170,6 +173,16 @@ const Sync = (() => {
   function merge(rows) {
     let changed = false;
 
+    // Metas diárias (linha especial): vale a mais recente
+    const dRow = rows.find(r => r.id === DAILY_ID);
+    rows = rows.filter(r => r.id !== DAILY_ID);
+    if (dRow && !dRow.deleted && dRow.data &&
+        (firstSync || !isDirty(daily) || (daily.updatedAt || 0) < dRow.updated_at)) {
+      const d = migrateDaily(dRow.data);
+      if (sig(d) !== sig(daily)) { Daily.replace(d); changed = true; }
+      pushed[DAILY_ID] = sig(daily);
+    }
+
     if (firstSync) {
       const live = rows.filter(r => !r.deleted && r.data);
       if (live.length) {
@@ -177,10 +190,11 @@ const Sync = (() => {
         localStorage.setItem(K.backup, JSON.stringify(projects));
         projects = live.map(r => migrate(r.data));
         pushed = Object.fromEntries(projects.map(p => [p.id, sig(p)]));
+        if (dRow && pushed[DAILY_ID] === undefined) pushed[DAILY_ID] = sig(daily);
         return true;
       }
       // Conta vazia: os projetos daqui sobem (no push)
-      return false;
+      return changed;
     }
 
     for (const r of rows) {
@@ -214,10 +228,10 @@ const Sync = (() => {
 
   async function push() {
     const now = Date.now();
-    const up = projects.filter(isDirty).map(p => ({ s: sig(p), row: {
+    const up = docs().filter(isDirty).map(p => ({ s: sig(p), row: {
       user_id: user.id, id: p.id, data: JSON.parse(JSON.stringify(p)), updated_at: p.updatedAt || now, deleted: false,
     } }));
-    const gone = Object.keys(pushed).filter(id => !projects.some(p => p.id === id));
+    const gone = Object.keys(pushed).filter(id => !docs().some(p => p.id === id));
     const rows = [...up.map(u => u.row), ...gone.map(id => ({ user_id: user.id, id, data: null, updated_at: now, deleted: true }))];
     if (!rows.length) return;
 
@@ -229,12 +243,13 @@ const Sync = (() => {
   }
 
   // Você está no meio de alguma edição? (aí a tela só é redesenhada depois)
-  const uiBusy = () => !!(state.editingDesc || state.editingProjDesc || state.composerOpen || state.linkFormOpen ||
+  const uiBusy = () => !!(state.editingDesc || state.editingProjDesc || state.composerOpen || state.linkFormOpen || Daily.busy() ||
     !document.getElementById("modal").hidden || popConfirm);
 
   // Mostra na tela o que veio do servidor (espera se você estiver digitando)
   function applyLocal() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+    localStorage.setItem(DAILY_KEY, JSON.stringify(daily));
     if (uiBusy()) { renderLater = true; return; }
     renderLater = false;
     if (!getProject(state.selectedId)) {
@@ -242,6 +257,7 @@ const Sync = (() => {
       if (!state.selectedId) state.view = "home";
     }
     render();
+    Daily.render();
   }
 
   /* ---------- Botão da conta (no alto, à direita) ---------- */

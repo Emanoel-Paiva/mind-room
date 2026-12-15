@@ -28,6 +28,8 @@ projetos aparecem em qualquer computador ou celular.
 - **Projetos** com ícone ilustrado, cor, status (ideia, em andamento, pausado, concluído) e descrição
 - **Tarefas** com status (a fazer, fazendo, bloqueada, concluída), data de entrega e descrição com
   texto rico: negrito, itálico, listas, tamanho de texto e links
+- **Metas diárias** no Início: o que você quer fazer todo dia, com um check por dia, sequência de dias
+  seguidos e os últimos 7 dias. Virou o dia, tudo aparece desmarcado de novo
 - **Lembretes**: marque um item como *Lembrete* e ele vira só uma anotação, fora da contagem
   de tarefas e do progresso. Volte pra um status de tarefa quando quiser
 - **Links**: anexe links nas tarefas. Eles ficam reunidos na aba Links, agrupados por tarefa
@@ -35,7 +37,8 @@ projetos aparecem em qualquer computador ou celular.
 - **Pomodoro** compacto no canto da tela, que soma o tempo de foco em cada projeto
 - **Login e sincronização**: as mudanças sobem sozinhas e chegam nos outros aparelhos
 - **Funciona sem internet**: guarda tudo no navegador e sincroniza quando a conexão volta
-- Clique com o botão direito num projeto ou num link pra editar ou excluir
+- Clique com o botão direito num projeto, link ou meta pra editar ou excluir, e no espaço vazio do
+  menu lateral pra criar um projeto. O logo leva pro Início
 - Atalhos: `N` cria um projeto, `/` busca, `Espaço` inicia ou pausa o pomodoro
 
 ## Tecnologias
@@ -52,6 +55,7 @@ projetos aparecem em qualquer computador ou celular.
 | `style.css` | Visual (tema escuro) |
 | `script.js` | Projetos, tarefas, telas e pomodoro |
 | `links.js` | Aba Links e links anexados nas tarefas |
+| `daily.js` | Metas diárias do Início |
 | `editor.js` | Editor de texto da descrição das tarefas |
 | `icons.js` | Ícones ilustrados dos projetos |
 | `sync.js` | Login e sincronização com o Supabase |
