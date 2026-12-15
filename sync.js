@@ -48,6 +48,57 @@ const Sync = (() => {
   const hasPending = () =>
     docs().some(isDirty) || Object.keys(pushed).some(id => !docs().some(p => p.id === id));
 
+  /* ---------- Cópia de segurança deste aparelho ---------- */
+  // Projetos de exemplo (os que aparecem num navegador novo) não contam como "seus"
+  const EXAMPLES = ["Site do portfólio", "Estudar JavaScript", "App de finanças"];
+  const isExample = p => EXAMPLES.includes(p?.name);
+
+  // Guarda (sem apagar a cópia anterior) os projetos que estão neste aparelho
+  function backupLocal() {
+    const old = readJSON(K.backup, []);
+    const byId = new Map((Array.isArray(old) ? old : []).filter(p => p?.id).map(p => [p.id, p]));
+    projects.forEach(p => {
+      const prev = byId.get(p.id);
+      if (!prev || (p.updatedAt || 0) >= (prev.updatedAt || 0)) byId.set(p.id, JSON.parse(JSON.stringify(p)));
+    });
+    localStorage.setItem(K.backup, JSON.stringify([...byId.values()]));
+  }
+
+  // Projetos da cópia que não estão na tela agora
+  function missingFromBackup() {
+    const b = readJSON(K.backup, []);
+    return (Array.isArray(b) ? b : []).filter(p => p?.id && p.name && !isExample(p) &&
+      !SPECIAL_IDS.includes(p.id) && !projects.some(x => x.id === p.id));
+  }
+
+  function restoreBackup(anchor) {
+    const list = missingFromBackup();
+    if (!list.length) return;
+    closeConfirm();
+    const pop = document.createElement("div");
+    pop.className = "confirm-pop restore-pop";
+    pop.innerHTML = `
+      <div class="confirm-title">Recuperar ${list.length} projeto${list.length === 1 ? "" : "s"} deste aparelho?</div>
+      <div class="confirm-detail">Eles voltam pra lista e sobem pra sua conta. Nada do que já está aqui é apagado.</div>
+      <ul class="restore-list">${list.map(p => `<li>${esc(p.name)} <span>${(p.tasks || []).length} tarefa${(p.tasks || []).length === 1 ? "" : "s"}</span></li>`).join("")}</ul>
+      <div class="confirm-actions">
+        <button type="button" class="confirm-no">Cancelar</button>
+        <button type="button" class="confirm-save">Recuperar</button>
+      </div>`;
+    placePop(pop, anchor);
+    anchor.classList.add("confirming");
+    popConfirm = { pop, anchor };
+    pop.querySelector(".confirm-no").onclick = closeConfirm;
+    pop.querySelector(".confirm-save").onclick = () => {
+      closeConfirm();
+      const back = missingFromBackup().map(p => { p = migrate(p); touch(p); return p; });
+      projects.push(...back);
+      save();
+      render();
+      toast(`${back.length} projeto${back.length === 1 ? " recuperado" : "s recuperados"}`);
+    };
+  }
+
   function setStatus(s, msg = "") { status = s; message = msg; renderAccount(); }
 
   /* ---------- Biblioteca do Supabase (baixada só quando precisa) ---------- */
@@ -161,7 +212,8 @@ const Sync = (() => {
       setStatus("syncing");
       try { await sb?.auth.signOut(); } catch (e) {}
       // Tira os projetos deste navegador (eles continuam guardados na sua conta)
-      [STORAGE_KEY, SELECTED_KEY, ...SPECIAL.map(s => s.key), NAME_KEY, K.name, K.pushed, K.user, K.email, K.backup].forEach(k => localStorage.removeItem(k));
+      // (a cópia de segurança deste aparelho fica, pra dar pra recuperar depois)
+      [STORAGE_KEY, SELECTED_KEY, ...SPECIAL.map(s => s.key), NAME_KEY, K.name, K.pushed, K.user, K.email].forEach(k => localStorage.removeItem(k));
       location.reload();
     };
     if (hasPending()) {
@@ -222,14 +274,20 @@ const Sync = (() => {
     if (firstSync) {
       const live = rows.filter(r => !r.deleted && r.data);
       if (live.length) {
-        // A conta já tem projetos: eles substituem os daqui (guardamos uma cópia, por garantia)
-        localStorage.setItem(K.backup, JSON.stringify(projects));
-        projects = live.map(r => migrate(r.data));
-        pushed = Object.fromEntries(projects.map(p => [p.id, sig(p)]));
+        // A conta já tem projetos: junta com os daqui (nada é apagado; os de exemplo ficam de fora).
+        // Uma cópia do que havia aqui fica guardada, por garantia.
+        backupLocal();
+        const remote = live.map(r => migrate(r.data));
+        const gone = new Set(rows.filter(r => r.deleted).map(r => r.id));
+        const mine = projects.filter(p => !isExample(p) && !gone.has(p.id) && !remote.some(r => r.id === p.id));
+        projects = [...remote, ...mine];
+        pushed = Object.fromEntries(remote.map(p => [p.id, sig(p)]));   // os "mine" sobem no push
         Object.assign(pushed, specialPushed);
+        if (mine.length) setTimeout(() => toast(`${mine.length} projeto${mine.length === 1 ? " deste aparelho foi juntado" : "s deste aparelho foram juntados"} à sua conta`), 300);
         return true;
       }
-      // Conta vazia: os projetos daqui sobem (no push)
+      // Conta vazia: os projetos daqui sobem (no push), menos os de exemplo
+      if (projects.some(isExample) && projects.every(isExample)) { projects = []; changed = true; }
       return changed;
     }
 
@@ -333,6 +391,7 @@ const Sync = (() => {
         <span class="account-mail">${esc(user?.email || "")}</span>
       </div>
       ${status === "error" && message ? `<div class="account-err">${esc(message)}</div>` : ""}
+      ${missingFromBackup().length ? `<button type="button" data-acc="restore" class="accent"><svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3Zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8H12Z"/></svg><span>Recuperar projetos deste aparelho (${missingFromBackup().length})</span></button>` : ""}
       <button type="button" data-acc="sync">${ICONS_SYNC.syncing}<span>Sincronizar agora</span></button>
       <button type="button" data-acc="out" class="danger"><svg viewBox="0 0 24 24"><path d="M10 17v-3H3v-4h7V7l5 5-5 5Zm9 2V5h-7V3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7v-2h7Z"/></svg><span>Sair da conta</span></button>`;
     document.body.appendChild(el);
@@ -341,6 +400,7 @@ const Sync = (() => {
     el.style.left = `${Math.max(8, r.right - el.offsetWidth)}px`;
     btn.classList.add("ctx-open");
     ctxMenu = { el, item: btn };
+    el.querySelector('[data-acc="restore"]')?.addEventListener("click", () => { closeCtxMenu(); restoreBackup(btn); });
     el.querySelector('[data-acc="sync"]').onclick = () => { closeCtxMenu(); sync(); };
     el.querySelector('[data-acc="out"]').onclick = () => { closeCtxMenu(); signOut(btn); };
   }

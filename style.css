@@ -1016,6 +1016,11 @@ svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
 .ctx-menu > button.danger { color: #f87171; }
 .ctx-menu > button.danger:hover { background: rgba(239,68,68,.14); }
 .ctx-menu svg { width: 16px; height: 16px; flex-shrink: 0; }
+.ctx-menu > button.accent { color: var(--accent); font-weight: 600; }
+.restore-pop { width: 290px; }
+.restore-list { list-style: none; margin: 10px 0 4px; max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.restore-list li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; padding: 6px 8px; background: rgba(255,255,255,.05); border-radius: 6px; }
+.restore-list span { color: var(--muted); font-weight: 400; white-space: nowrap; }
 .ctx-open { background: var(--hover); }
 
 .confirm-pop {
