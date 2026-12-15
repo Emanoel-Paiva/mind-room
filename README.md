@@ -28,6 +28,8 @@ projetos aparecem em qualquer computador ou celular.
 - **Projetos** com ícone ilustrado, cor, status (ideia, em andamento, pausado, concluído) e descrição
 - **Tarefas** com status (a fazer, fazendo, bloqueada, concluída), data de entrega e descrição com
   texto rico: negrito, itálico, listas, tamanho de texto e links
+- **Lembretes**: marque um item como *Lembrete* e ele vira só uma anotação, fora da contagem
+  de tarefas e do progresso. Volte pra um status de tarefa quando quiser
 - **Links**: anexe links nas tarefas. Eles ficam reunidos na aba Links, agrupados por tarefa
 - **Panorama** com totais, projetos em andamento e progresso de cada um
 - **Pomodoro** compacto no canto da tela, que soma o tempo de foco em cada projeto

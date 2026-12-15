@@ -19,6 +19,7 @@ const TASK_STATUS = {
   doing: { label: "Fazendo",   color: "#15a6f0" },
   block: { label: "Bloqueada", color: "#f59e0b" },
   done:  { label: "Concluída", color: "#22c55e" },
+  note:  { label: "Lembrete",  color: "#e879f9" },  // anotação: não conta como tarefa
 };
 
 const FILTERS = [
@@ -38,6 +39,7 @@ const ICONS = {
   trash: '<svg viewBox="0 0 24 24"><path d="M9 3h6l1 1h4v2H4V4h4l1-1Zm-3 5h12l-1 13H7L6 8Z"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4 6.4 5Z"/></svg>',
   plus:  '<svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>',
+  note:  '<svg viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8a2.5 2.5 0 0 0 2.4 2Zm7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>',
   task:  '<svg viewBox="0 0 24 24"><path d="M9 2h6v2h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3V2Zm0 8v2h6v-2H9Zm0 4v2h6v-2H9Z"/></svg>',
   people:'<svg viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM1 20c0-3.3 3.6-6 8-6s8 2.7 8 6H1Zm17 0c0-1.6-.6-3-1.7-4.2 3 .3 5.7 2 5.7 4.2h-4Z"/></svg>',
   send:  '<svg viewBox="0 0 24 24"><path d="M2 21 23 12 2 3v7l15 2-15 2v7Z"/></svg>',
@@ -83,9 +85,14 @@ function hexToRgba(hex, a) {
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
+// Lembretes ficam no mural, mas não entram em contagem, progresso nem prazo
+const isNote = t => t.status === "note";
+function realTasks(p) { return p.tasks.filter(t => !isNote(t)); }
+
 function progress(p) {
-  if (!p.tasks.length) return p.status === "concluido" ? 100 : 0;
-  return Math.round((doneCount(p) / p.tasks.length) * 100);
+  const tasks = realTasks(p);
+  if (!tasks.length) return p.status === "concluido" ? 100 : 0;
+  return Math.round((doneCount(p) / tasks.length) * 100);
 }
 
 function doneCount(p) { return p.tasks.filter(t => t.status === "done").length; }
@@ -249,11 +256,12 @@ function playButton(p, extraClass = "") {
 function projectCard(p) {
   const pct = progress(p);
   const done = doneCount(p);
+  const total = realTasks(p).length;
   return `
     <div class="card" data-open="${p.id}">
       <div class="card-cover">${cover(p, "md")}${playButton(p)}</div>
       <div class="card-name">${esc(p.name)}</div>
-      <div class="card-sub">${statusDot(p)} ${p.tasks.length ? `${done}/${p.tasks.length} tarefas` : STATUS[p.status].label}</div>
+      <div class="card-sub">${statusDot(p)} ${total ? `${done}/${total} tarefas` : STATUS[p.status].label}</div>
       <div class="mini-bar"><div style="width:${pct}%"></div></div>
     </div>`;
 }
@@ -280,7 +288,7 @@ function renderMain() {
   const total = projects.length;
   const active = projects.filter(p => p.status === "andamento");
   const doneProjects = projects.filter(p => p.status === "concluido").length;
-  const pending = projects.reduce((s, p) => s + p.tasks.length - doneCount(p), 0);
+  const pending = projects.reduce((s, p) => s + realTasks(p).length - doneCount(p), 0);
   const focus = projects.reduce((s, p) => s + (p.focusMinutes || 0), 0);
   document.getElementById("stats").innerHTML = `
     <div class="stat"><div class="stat-value">${total}</div><div class="stat-label">Projetos</div></div>
@@ -336,6 +344,7 @@ function statusList(p) {
 
 function dueLabel(t) {
   if (!t.due) return "";
+  if (isNote(t)) return `<span class="due">Data: ${fmtDue(t.due)}</span>`;
   const d = daysUntil(t.due);
   const open = t.status !== "done";
   const late = d < 0 && open;
@@ -352,11 +361,16 @@ function taskBodyHTML(t) {
   return `<div class="task-body" data-body="${t.id}">${body}${attachmentsHTML(taskLinks(t.id))}</div>`;
 }
 
+function taskAvatar(t, p, size = "") {
+  const c = isNote(t) ? TASK_STATUS.note.color : p.color;
+  return `<div class="cr-avatar ${size}" style="background:${hexToRgba(c, 0.18)};color:${c}" title="${isNote(t) ? "Lembrete" : "Tarefa"}">${isNote(t) ? ICONS.note : ICONS.task}</div>`;
+}
+
 function taskPost(t, p) {
   return `
-    <article class="cr-post ${t.status === "done" ? "is-done" : ""}">
+    <article class="cr-post ${t.status === "done" ? "is-done" : ""} ${isNote(t) ? "is-note" : ""}">
       <div class="cr-post-head">
-        <div class="cr-avatar" style="background:${hexToRgba(p.color, 0.18)};color:${p.color}">${ICONS.task}</div>
+        ${taskAvatar(t, p)}
         <div class="cr-post-meta">
           <div class="cr-post-title">${esc(t.title)}</div>
           <div class="cr-post-date">${fmtDay(t.createdAt)} ${dueLabel(t)}</div>
@@ -427,11 +441,11 @@ function renderProjectView(p) {
               <h3><span class="dot" style="background:${s.color}"></span>${s.label}<span class="muted">${list.length}</span></h3>
               ${list.length ? list.map(t => `
                 <div class="cr-row">
-                  <div class="cr-avatar sm" style="background:${hexToRgba(p.color, 0.18)};color:${p.color}">${ICONS.task}</div>
+                  ${taskAvatar(t, p, "sm")}
                   <div class="cr-row-title">${esc(t.title)}</div>
                   ${dueLabel(t)}
                   ${statusSelect(t)}
-                </div>`).join("") : `<div class="cr-row-empty">Nenhuma tarefa aqui.</div>`}
+                </div>`).join("") : `<div class="cr-row-empty">${k === "note" ? "Nenhum lembrete." : "Nenhuma tarefa aqui."}</div>`}
             </div>`;
         }).join("")}
       </div>`;
@@ -512,7 +526,7 @@ function renderDetails() {
 
       <div class="box">
         <div class="meta">
-          <div><b>${done}/${p.tasks.length}</b><span>tarefas feitas</span></div>
+          <div><b>${done}/${realTasks(p).length}</b><span>tarefas feitas</span></div>
           <div><b>${formatMinutes(p.focusMinutes || 0)}</b><span>tempo de foco</span></div>
           <div><b>${formatDate(p.createdAt)}</b><span>criado em</span></div>
           <div><b>${formatDate(p.updatedAt)}</b><span>última mexida</span></div>
@@ -725,7 +739,8 @@ function setTaskStatus(id, status) {
   if (!t || !TASK_STATUS[status]) return;
   t.status = status;
   touch(p);
-  if (status === "done") toast(p.tasks.every(t => t.status === "done") ? "Todas as tarefas concluídas! 🎉" : "Tarefa concluída ✔");
+  if (status === "done") toast(realTasks(p).every(t => t.status === "done") ? "Todas as tarefas concluídas! 🎉" : "Tarefa concluída ✔");
+  if (status === "note") toast("Virou lembrete (não conta como tarefa)");
   save();
   render();
 }
