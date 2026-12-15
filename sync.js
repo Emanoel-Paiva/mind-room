@@ -13,11 +13,12 @@
 const Sync = (() => {
   const LIB_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
   const K = {
-    user: "mindroom.sync.user",       // id da última conta que entrou neste navegador
-    email: "mindroom.sync.email",
-    backup: "mindroom.backup-local",  // (versões antigas) cópia dos projetos que estavam no navegador
+    email: "mindroom.sync.email",     // pra já deixar o e-mail preenchido no login
     name: "mindroom.name.pending",    // nome mudado sem internet, ainda não foi pra conta
   };
+  // Restos de versões antigas, que guardavam os dados no navegador: são apagados ao abrir
+  const OLD_KEYS = ["mindroom.projects.v1", "mindroom.daily", "mindroom.notes", "mindroom.backup-local",
+    "mindroom.sync.user", "mindroom.sync.pushed", "mindroom.sync.deleted"];
   const configured = cloudMode();
 
   let sb = null, user = null;
@@ -26,10 +27,6 @@ const Sync = (() => {
   let timer = null, busy = false, again = false, renderLater = false;
   let serverSig = {};                  // id -> "assinatura" do que está na conta agora
   const deletedIds = new Set();        // você excluiu aqui e a exclusão ainda não foi pra conta
-
-  function readJSON(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; }
-  }
 
   // "Assinatura" de um documento: muda sempre que qualquer coisa nele muda
   function sig(obj) {
@@ -41,8 +38,8 @@ const Sync = (() => {
 
   // Documentos especiais (linhas com id fixo na mesma tabela dos projetos)
   const SPECIAL = [
-    { id: DAILY_ID, key: DAILY_KEY, get: () => daily, empty: emptyDaily, migrate: migrateDaily, set: d => Daily.replace(d) },
-    { id: NOTES_ID, key: NOTES_KEY, get: () => notesDoc, empty: emptyNotes, migrate: migrateNotes, set: d => Notes.replace(d) },
+    { id: DAILY_ID, get: () => daily, migrate: migrateDaily, set: d => Daily.replace(d) },
+    { id: NOTES_ID, get: () => notesDoc, migrate: migrateNotes, set: d => Notes.replace(d) },
   ];
   const SPECIAL_IDS = SPECIAL.map(s => s.id);
   // Tudo que vai pra conta (os especiais só depois de terem algo, pra nunca subir "vazio")
@@ -121,7 +118,6 @@ const Sync = (() => {
     if (user && user.id === u.id) { hideAuth(); return; }
     user = u;
     localStorage.setItem(K.email, u.email || "");
-    localStorage.setItem(K.user, u.id);
     hideAuth();
     renderAccount();
     await firstLoad();
@@ -133,7 +129,7 @@ const Sync = (() => {
     showLoading();
     for (let attempt = 0; !loaded; attempt++) {
       try {
-        await pull(true);
+        await pull();
         loaded = true;
       } catch (e) {
         console.warn("Carregar:", e);
@@ -147,9 +143,6 @@ const Sync = (() => {
     if (!getProject(state.selectedId)) state.selectedId = byRecent(projects)[0]?.id || null;
     render();
     Daily.render();
-    await push().catch(() => {});      // sobe as metas/anotações antigas deste navegador, se a conta não tinha
-    const n = leftovers().length;
-    if (n) setTimeout(() => toast(`Achei ${n} projeto${n === 1 ? "" : "s"} antigo${n === 1 ? "" : "s"} neste navegador que não ${n === 1 ? "está" : "estão"} na sua conta. Recupere pelo botão "Salvo", no alto.`), 600);
   }
 
   function createClient() {
@@ -168,7 +161,7 @@ const Sync = (() => {
     const doIt = async () => {
       setStatus("syncing");
       try { await sb?.auth.signOut(); } catch (e) {}
-      [K.user, K.email, K.name, NAME_KEY].forEach(k => localStorage.removeItem(k));
+      [K.email, K.name, NAME_KEY].forEach(k => localStorage.removeItem(k));
       location.reload();
     };
     if (hasPending()) {
@@ -217,7 +210,7 @@ const Sync = (() => {
     setStatus("syncing");
     try {
       await push();
-      const changed = await pull(false);
+      const changed = await pull();
       if (changed) applyServer();
       setStatus(hasPending() ? "syncing" : "ok");
       if (hasPending()) again = true;
@@ -235,7 +228,7 @@ const Sync = (() => {
   }
 
   // Busca tudo da conta. A conta manda; só o que você mudou aqui e ainda não subiu é mantido.
-  async function pull(first) {
+  async function pull() {
     const { data: rows, error } = await sb.from("projects").select("id, data, updated_at, deleted");
     if (error) throw error;
     let changed = false;
@@ -262,16 +255,9 @@ const Sync = (() => {
     // Metas diárias e anotações gerais
     for (const s of SPECIAL) {
       const r = live.get(s.id);
-      if (!r) {
-        // A conta ainda não tem: no primeiro carregamento, aproveita o que este navegador tinha
-        if (first) {
-          const old = s.migrate(readJSON(s.key, null));
-          if (old.updatedAt) { s.set(old); changed = true; }
-        }
-        continue;
-      }
+      if (!r) continue;
       const local = s.get();
-      if (!first && (local.updatedAt || serverSig[s.id]) && isDirty(local)) continue;
+      if (loaded && (local.updatedAt || serverSig[s.id]) && isDirty(local)) continue;   // mudança daqui ainda não subiu
       const d = s.migrate(r.data);
       serverSig[s.id] = sig(d);
       if (sig(local) !== serverSig[s.id]) { s.set(d); changed = true; }
@@ -308,62 +294,6 @@ const Sync = (() => {
     }
     render();
     Daily.render();
-  }
-
-  /* ---------- Projetos que ficaram em navegadores (versões antigas) ---------- */
-  // Projetos de exemplo (os que apareciam num navegador novo) não contam
-  const EXAMPLES = ["Site do portfólio", "Estudar JavaScript", "App de finanças"];
-  const isExample = p => EXAMPLES.includes(p?.name);
-
-  function leftovers() {
-    if (!loaded) return [];
-    const byId = new Map();
-    [readJSON(STORAGE_KEY, []), readJSON(K.backup, [])].forEach(list => {
-      (Array.isArray(list) ? list : []).forEach(p => {
-        if (!p?.id || !p.name || isExample(p) || SPECIAL_IDS.includes(p.id)) return;
-        const prev = byId.get(p.id);
-        if (!prev || (p.updatedAt || 0) > (prev.updatedAt || 0)) byId.set(p.id, p);
-      });
-    });
-    return [...byId.values()].filter(p => !projects.some(x => x.id === p.id));
-  }
-
-  function forgetLeftovers(ids) {
-    [STORAGE_KEY, K.backup].forEach(key => {
-      const list = readJSON(key, null);
-      if (!Array.isArray(list)) return;
-      const rest = list.filter(p => !ids.includes(p?.id));
-      if (rest.length) localStorage.setItem(key, JSON.stringify(rest)); else localStorage.removeItem(key);
-    });
-  }
-
-  function restoreLeftovers(anchor) {
-    const list = leftovers();
-    if (!list.length) return;
-    closeConfirm();
-    const pop = document.createElement("div");
-    pop.className = "confirm-pop restore-pop";
-    pop.innerHTML = `
-      <div class="confirm-title">Recuperar ${list.length} projeto${list.length === 1 ? "" : "s"} deste navegador?</div>
-      <div class="confirm-detail">Ficaram guardados aqui por uma versão antiga do app e não estão na sua conta. Eles vão pra sua conta; nada do que já está nela é apagado.</div>
-      <ul class="restore-list">${list.map(p => `<li>${esc(p.name)} <span>${(p.tasks || []).length} tarefa${(p.tasks || []).length === 1 ? "" : "s"}</span></li>`).join("")}</ul>
-      <div class="confirm-actions">
-        <button type="button" class="confirm-no">Cancelar</button>
-        <button type="button" class="confirm-save">Recuperar</button>
-      </div>`;
-    placePop(pop, anchor);
-    anchor.classList.add("confirming");
-    popConfirm = { pop, anchor };
-    pop.querySelector(".confirm-no").onclick = closeConfirm;
-    pop.querySelector(".confirm-save").onclick = () => {
-      closeConfirm();
-      const back = leftovers().map(p => { p = migrate(JSON.parse(JSON.stringify(p))); touch(p); return p; });
-      projects.push(...back);
-      forgetLeftovers(back.map(p => p.id));
-      save();
-      render();
-      toast(`${back.length} projeto${back.length === 1 ? " recuperado" : "s recuperados"} e enviado${back.length === 1 ? "" : "s"} pra sua conta`);
-    };
   }
 
   /* ---------- Cópia de segurança em arquivo (.json) ---------- */
@@ -438,9 +368,8 @@ const Sync = (() => {
     btn.hidden = !configured || !user;
     if (btn.hidden) return;
     const [icon, label, title] = LABEL[status] || LABEL.ok;
-    const n = leftovers().length;
-    btn.className = `account-btn st-${status} ${n ? "has-alert" : ""}`;
-    btn.innerHTML = `${ICONS_SYNC[icon]}<span>${label}</span>${n ? `<i class="account-dot" title="Projetos antigos pra recuperar"></i>` : ""}`;
+    btn.className = `account-btn st-${status}`;
+    btn.innerHTML = `${ICONS_SYNC[icon]}<span>${label}</span>`;
     btn.title = status === "error" && message ? `${title}\n${message}` : title;
   }
 
@@ -448,7 +377,6 @@ const Sync = (() => {
     if (ctxMenu?.item === btn) { closeCtxMenu(); return; }
     closeCtxMenu();
     closeConfirm();
-    const n = leftovers().length;
     const el = document.createElement("div");
     el.className = "ctx-menu account-menu";
     el.innerHTML = `
@@ -457,7 +385,6 @@ const Sync = (() => {
         <span class="account-mail">${esc(user?.email || "")}</span>
       </div>
       ${status === "error" && message ? `<div class="account-err">${esc(message)}</div>` : ""}
-      ${n ? `<button type="button" data-acc="restore" class="accent"><svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3Zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8H12Z"/></svg><span>Recuperar projetos deste navegador (${n})</span></button>` : ""}
       <button type="button" data-acc="sync">${ICONS_SYNC.syncing}<span>Atualizar agora</span></button>
       <button type="button" data-acc="export"><svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2Zm7-18-5.5 5.5 1.42 1.42L11 5.83V16h2V5.83l3.08 3.09 1.42-1.42L12 2Z"/></svg><span>Baixar cópia de segurança</span></button>
       <button type="button" data-acc="import"><svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2Zm7-4 5.5-5.5-1.42-1.42L13 12.17V2h-2v10.17L7.92 9.08 6.5 10.5 12 16Z"/></svg><span>Importar cópia de segurança</span></button>
@@ -468,7 +395,6 @@ const Sync = (() => {
     el.style.left = `${Math.max(8, r.right - el.offsetWidth)}px`;
     btn.classList.add("ctx-open");
     ctxMenu = { el, item: btn };
-    el.querySelector('[data-acc="restore"]')?.addEventListener("click", () => { closeCtxMenu(); restoreLeftovers(btn); });
     el.querySelector('[data-acc="sync"]').onclick = () => { closeCtxMenu(); sync(); };
     el.querySelector('[data-acc="export"]').onclick = () => { closeCtxMenu(); exportCopy(); };
     el.querySelector('[data-acc="import"]').onclick = () => { closeCtxMenu(); importCopy(btn); };
@@ -485,6 +411,7 @@ const Sync = (() => {
     document.getElementById("accountBtn").addEventListener("click", e => openAccountMenu(e.currentTarget));
     renderAccount();
     if (!configured) return;     // sem Supabase: o app funciona só neste navegador
+    OLD_KEYS.forEach(k => localStorage.removeItem(k));
 
     showLoading();
     for (let attempt = 0; ; attempt++) {
@@ -516,7 +443,7 @@ const Sync = (() => {
       if (user && sb && loaded) schedule();
     },
     // Chamado ao excluir um projeto: só assim algo é excluído da conta
-    deleted(id) { if (configured) { deletedIds.add(id); forgetLeftovers([id]); } },
+    deleted(id) { if (configured) deletedIds.add(id); },
     status: () => status,
     saveName,
   };

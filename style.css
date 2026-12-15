@@ -1016,7 +1016,6 @@ svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
 .ctx-menu > button.danger { color: #f87171; }
 .ctx-menu > button.danger:hover { background: rgba(239,68,68,.14); }
 .ctx-menu svg { width: 16px; height: 16px; flex-shrink: 0; }
-.ctx-menu > button.accent { color: var(--accent); font-weight: 600; }
 .restore-pop { width: 290px; }
 .restore-list { list-style: none; margin: 10px 0 4px; max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .restore-list li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; padding: 6px 8px; background: rgba(255,255,255,.05); border-radius: 6px; }
@@ -1246,5 +1245,3 @@ svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
 .load-card p { color: var(--muted); line-height: 1.5; }
 .load-screen.is-error .load-card p { color: #fbbf24; }
 .load-spinner { width: 30px; height: 30px; border-radius: 50%; border: 3px solid rgba(255,255,255,.12); border-top-color: var(--accent); animation: spin .9s linear infinite; }
-.account-btn { position: relative; }
-.account-dot { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 2px var(--bg); }
