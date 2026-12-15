@@ -626,12 +626,6 @@ function selectProject(id) {
   document.getElementById("main").scrollTo({ top: 0 });
 }
 
-function goHome() {
-  state.view = "home";
-  render();
-  document.getElementById("main").scrollTo({ top: 0 });
-}
-
 function openModal(editId = null) {
   state.editingId = editId;
   const p = editId ? getProject(editId) : null;
@@ -1406,6 +1400,8 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (typing) return;
+  // Esc dentro de um projeto volta pro Início
+  if (e.key === "Escape" && state.view !== "home") { e.preventDefault(); goHome(); return; }
   if (e.code === "Space") { e.preventDefault(); togglePlay(); }
   if (e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openModal(); }
   if (e.key === "/") { e.preventDefault(); document.getElementById("searchInput").focus(); }
