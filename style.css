@@ -1074,3 +1074,22 @@ svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
 .auth-msg { display: none; font-size: 13px; color: #fca5a5; background: rgba(239,68,68,.12); border-radius: 8px; padding: 9px 11px; }
 .auth-msg.show { display: block; }
 .auth-foot { text-align: center; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+/* ===== Editar link (clique direito) ===== */
+.link-edit-pop { width: 300px; display: flex; flex-direction: column; gap: 10px; }
+.link-edit-pop label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.link-edit-pop input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  color: var(--text);
+  outline: 0;
+}
+.link-edit-pop input:focus { border-color: var(--accent); }
+.link-edit-pop .confirm-actions { margin-top: 2px; }
+.confirm-save { background: var(--accent); color: #fff; }
+.confirm-save:hover { background: #2bb4fb; }
+.att.ctx-open .att-link, .att.confirming .att-link { border-color: var(--accent); background: rgba(21,166,240,.14); }
+.link-card.ctx-open, .link-card.confirming { border-color: var(--accent); }

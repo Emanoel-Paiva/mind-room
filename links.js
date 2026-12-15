@@ -47,8 +47,8 @@ function taskLinks(taskId) {
 function attachmentsHTML(links, editable = false) {
   if (!links.length) return "";
   return `<div class="att-list">${links.map(l => `
-    <div class="att">
-      <a class="att-link" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}">
+    <div class="att" data-link="${l.id}">
+      <a class="att-link" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}\nClique com o botão direito pra editar">
         ${linkBadge(l)}
         <span class="att-text">
           <span class="att-name">${esc(l.title)}</span>
@@ -62,8 +62,8 @@ function attachmentsHTML(links, editable = false) {
 function linkCardHTML(l, p) {
   const task = l.taskId ? p.tasks.find(t => t.id === l.taskId) : null;
   return `
-    <div class="link-card">
-      <a class="link-main" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}">
+    <div class="link-card" data-link="${l.id}">
+      <a class="link-main" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}\nClique com o botão direito pra editar">
         ${linkBadge(l, true)}
         <span class="link-info">
           <span class="link-title">${esc(l.title)}</span>
@@ -145,6 +145,70 @@ function addLink(rawUrl, title, taskId = null) {
   save();
   toast(taskId ? "Link anexado na tarefa" : "Link adicionado");
   return true;
+}
+
+/* ---------- Clique direito no link: Abrir / Editar / Excluir ---------- */
+function openLinkMenu(item, x, y) {
+  closeCtxMenu();
+  closeConfirm();
+  const l = selected()?.links.find(l => l.id === item.dataset.link);
+  if (!l) return;
+  const el = document.createElement("div");
+  el.className = "ctx-menu";
+  el.innerHTML = `
+    <button type="button" data-lctx="open">${LINK_ICONS.out}<span>Abrir link</span></button>
+    <button type="button" data-lctx="edit">${ICONS.edit}<span>Editar link</span></button>
+    <button type="button" data-lctx="delete" class="danger">${ICONS.trash}<span>Excluir link</span></button>`;
+  document.body.appendChild(el);
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = `${Math.min(x, window.innerWidth - w - 8)}px`;
+  el.style.top = `${Math.min(y, window.innerHeight - h - 8)}px`;
+  item.classList.add("ctx-open");
+  ctxMenu = { el, item };
+
+  el.querySelector('[data-lctx="open"]').onclick = () => { closeCtxMenu(); window.open(l.url, "_blank", "noopener,noreferrer"); };
+  el.querySelector('[data-lctx="edit"]').onclick = () => { closeCtxMenu(); editLink(l.id, item); };
+  el.querySelector('[data-lctx="delete"]').onclick = () => { closeCtxMenu(); deleteLink(l.id, item); };
+}
+
+// Janelinha pra trocar o endereço e o nome do link
+function editLink(id, anchor) {
+  const l = selected()?.links.find(l => l.id === id);
+  if (!l) return;
+  closeConfirm();
+  const pop = document.createElement("form");
+  pop.className = "confirm-pop link-edit-pop";
+  pop.innerHTML = `
+    <div class="confirm-title">Editar link</div>
+    <label>Link<input type="text" name="url" value="${esc(l.url)}" autocomplete="off" required></label>
+    <label>Nome<input type="text" name="title" value="${esc(l.title)}" autocomplete="off" placeholder="${esc(hostOf(l.url))}"></label>
+    <div class="confirm-actions">
+      <button type="button" class="confirm-no">Cancelar</button>
+      <button type="submit" class="confirm-save">Salvar</button>
+    </div>`;
+  placePop(pop, anchor, "left");
+  anchor.classList.add("confirming");
+  popConfirm = { pop, anchor };
+
+  pop.querySelector(".confirm-no").onclick = closeConfirm;
+  pop.addEventListener("submit", e => {
+    e.preventDefault();
+    const url = normalizeUrl(pop.elements.url.value);
+    if (!url) { toast("Esse link não parece válido"); pop.elements.url.focus(); return; }
+    const p = selected();
+    const link = p?.links.find(l => l.id === id);
+    if (!link) { closeConfirm(); return; }
+    link.url = url;
+    link.title = pop.elements.title.value.trim() || hostOf(url);
+    touch(p);
+    save();
+    closeConfirm();
+    refreshLinksUI();
+    toast("Link atualizado");
+  });
+  const t = pop.elements.title;
+  t.focus();
+  t.select();
 }
 
 function deleteLink(id, anchor) {

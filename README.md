@@ -33,7 +33,7 @@ projetos aparecem em qualquer computador ou celular.
 - **Pomodoro** compacto no canto da tela, que soma o tempo de foco em cada projeto
 - **Login e sincronização**: as mudanças sobem sozinhas e chegam nos outros aparelhos
 - **Funciona sem internet**: guarda tudo no navegador e sincroniza quando a conexão volta
-- Clique com o botão direito num projeto pra editar ou excluir
+- Clique com o botão direito num projeto ou num link pra editar ou excluir
 - Atalhos: `N` cria um projeto, `/` busca, `Espaço` inicia ou pausa o pomodoro
 
 ## Tecnologias

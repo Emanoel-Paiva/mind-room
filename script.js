@@ -822,22 +822,26 @@ function askConfirm(anchor, title, detail, onYes) {
       <button type="button" class="confirm-no">Cancelar</button>
       <button type="button" class="confirm-yes">Excluir</button>
     </div>`;
-  document.body.appendChild(pop);
-
-  // Posiciona abaixo do botão, alinhado pela direita (ou acima, se não couber)
-  const r = anchor.getBoundingClientRect();
-  const w = pop.offsetWidth, h = pop.offsetHeight;
-  const below = r.bottom + 8 + h < window.innerHeight;
-  pop.style.top = `${below ? r.bottom + 8 : r.top - h - 8}px`;
-  pop.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
-  pop.classList.add(below ? "below" : "above");
-  pop.style.setProperty("--arrow-x", `${r.left + r.width / 2 - parseFloat(pop.style.left)}px`);
+  placePop(pop, anchor);
 
   pop.querySelector(".confirm-no").onclick = closeConfirm;
   pop.querySelector(".confirm-yes").onclick = () => { closeConfirm(); onYes(); };
   pop.querySelector(".confirm-yes").focus();
   anchor.classList.add("confirming");
   popConfirm = { pop, anchor };
+}
+
+// Posiciona o popup abaixo do elemento (ou acima, se não couber), alinhado pela direita ou pela esquerda
+function placePop(pop, anchor, align = "right") {
+  document.body.appendChild(pop);
+  const r = anchor.getBoundingClientRect();
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  const below = r.bottom + 8 + h < window.innerHeight;
+  pop.style.top = `${below ? r.bottom + 8 : r.top - h - 8}px`;
+  const x = align === "left" ? r.left : r.right - w;
+  pop.style.left = `${Math.max(8, Math.min(x, window.innerWidth - w - 8))}px`;
+  pop.classList.add(below ? "below" : "above");
+  pop.style.setProperty("--arrow-x", `${Math.min(w - 16, Math.max(16, r.left + r.width / 2 - parseFloat(pop.style.left)))}px`);
 }
 
 function closeConfirm() {
@@ -889,6 +893,12 @@ function openCtxMenu(item, x, y) {
 }
 
 document.addEventListener("contextmenu", e => {
+  const link = e.target.closest("[data-link]");
+  if (link && !e.target.closest(".att-x, .link-del, .link-task")) {
+    e.preventDefault();
+    openLinkMenu(link, e.clientX, e.clientY);
+    return;
+  }
   const item = e.target.closest("[data-open]");
   if (!item || e.target.closest("button:not([data-open])")) { closeCtxMenu(); return; }
   e.preventDefault();                       // no lugar do menu do navegador
