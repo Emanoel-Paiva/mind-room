@@ -36,9 +36,15 @@ const Sync = (() => {
     return h.toString(36) + "." + s.length;
   }
   const isDirty = p => sig(p) !== pushed[p.id];
-  // Tudo que sincroniza: os projetos + o documento das metas diárias
-  // (as metas só entram depois de existirem aqui ou no servidor, pra nunca sobrescrever com "vazio")
-  const docs = () => (daily.updatedAt || pushed[DAILY_ID]) ? [...projects, daily] : projects;
+  // Documentos especiais (linhas com id fixo na mesma tabela dos projetos)
+  const SPECIAL = [
+    { id: DAILY_ID, key: DAILY_KEY, get: () => daily, migrate: migrateDaily, set: d => Daily.replace(d) },
+    { id: NOTES_ID, key: NOTES_KEY, get: () => notesDoc, migrate: migrateNotes, set: d => Notes.replace(d) },
+  ];
+  const SPECIAL_IDS = SPECIAL.map(s => s.id);
+  // Tudo que sincroniza: os projetos + os documentos especiais
+  // (cada um só entra depois de existir aqui ou no servidor, pra nunca sobrescrever com "vazio")
+  const docs = () => [...projects, ...SPECIAL.map(s => s.get()).filter(d => d.updatedAt || pushed[d.id])];
   const hasPending = () =>
     docs().some(isDirty) || Object.keys(pushed).some(id => !docs().some(p => p.id === id));
 
@@ -155,7 +161,7 @@ const Sync = (() => {
       setStatus("syncing");
       try { await sb?.auth.signOut(); } catch (e) {}
       // Tira os projetos deste navegador (eles continuam guardados na sua conta)
-      [STORAGE_KEY, SELECTED_KEY, DAILY_KEY, NAME_KEY, K.name, K.pushed, K.user, K.email, K.backup].forEach(k => localStorage.removeItem(k));
+      [STORAGE_KEY, SELECTED_KEY, ...SPECIAL.map(s => s.key), NAME_KEY, K.name, K.pushed, K.user, K.email, K.backup].forEach(k => localStorage.removeItem(k));
       location.reload();
     };
     if (hasPending()) {
@@ -199,15 +205,19 @@ const Sync = (() => {
   function merge(rows) {
     let changed = false;
 
-    // Metas diárias (linha especial): vale a mais recente
-    const dRow = rows.find(r => r.id === DAILY_ID);
-    rows = rows.filter(r => r.id !== DAILY_ID);
-    if (dRow && !dRow.deleted && dRow.data &&
-        (firstSync || !isDirty(daily) || (daily.updatedAt || 0) < dRow.updated_at)) {
-      const d = migrateDaily(dRow.data);
-      if (sig(d) !== sig(daily)) { Daily.replace(d); changed = true; }
-      pushed[DAILY_ID] = sig(daily);
+    // Documentos especiais (metas diárias, anotações gerais): vale o mais recente
+    const specialPushed = {};
+    for (const s of SPECIAL) {
+      const row = rows.find(r => r.id === s.id);
+      const local = s.get();
+      if (row && !row.deleted && row.data &&
+          (firstSync || !isDirty(local) || (local.updatedAt || 0) < row.updated_at)) {
+        const d = s.migrate(row.data);
+        if (sig(d) !== sig(local)) { s.set(d); changed = true; }
+        pushed[s.id] = specialPushed[s.id] = sig(s.get());
+      }
     }
+    rows = rows.filter(r => !SPECIAL_IDS.includes(r.id));
 
     if (firstSync) {
       const live = rows.filter(r => !r.deleted && r.data);
@@ -216,7 +226,7 @@ const Sync = (() => {
         localStorage.setItem(K.backup, JSON.stringify(projects));
         projects = live.map(r => migrate(r.data));
         pushed = Object.fromEntries(projects.map(p => [p.id, sig(p)]));
-        if (dRow && pushed[DAILY_ID] === undefined) pushed[DAILY_ID] = sig(daily);
+        Object.assign(pushed, specialPushed);
         return true;
       }
       // Conta vazia: os projetos daqui sobem (no push)
@@ -269,13 +279,13 @@ const Sync = (() => {
   }
 
   // Você está no meio de alguma edição? (aí a tela só é redesenhada depois)
-  const uiBusy = () => !!(state.editingDesc || state.editingProjDesc || state.composerOpen || state.linkFormOpen || Daily.busy() ||
+  const uiBusy = () => !!(state.editingDesc || state.editingProjDesc || state.composerOpen || state.linkFormOpen || Daily.busy() || Notes.busy() ||
     !document.getElementById("modal").hidden || popConfirm);
 
   // Mostra na tela o que veio do servidor (espera se você estiver digitando)
   function applyLocal() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
-    localStorage.setItem(DAILY_KEY, JSON.stringify(daily));
+    SPECIAL.forEach(s => localStorage.setItem(s.key, JSON.stringify(s.get())));
     if (uiBusy()) { renderLater = true; return; }
     renderLater = false;
     if (!getProject(state.selectedId)) {
@@ -283,7 +293,7 @@ const Sync = (() => {
       if (!state.selectedId) state.view = "home";
     }
     render();
-    Daily.render();
+    Daily.render();     // (as anotações gerais são desenhadas pelo render(), no painel da direita)
   }
 
   /* ---------- Botão da conta (no alto, à direita) ---------- */

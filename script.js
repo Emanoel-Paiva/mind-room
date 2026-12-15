@@ -165,7 +165,7 @@ function migrate(p) {
 function loadProjects() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw).filter(p => p && p.id !== DAILY_ID).map(migrate);
+    if (raw) return JSON.parse(raw).filter(p => p && p.id !== DAILY_ID && p.id !== NOTES_ID).map(migrate);
   } catch (e) { console.warn("Dados inválidos, recriando exemplos.", e); }
   return seedProjects().map(migrate);
 }
@@ -532,6 +532,9 @@ function renderProjectView(p) {
 
 /* ---------- Render: painel de detalhes ---------- */
 function renderDetails() {
+  // No Início, o painel da direita vira as anotações gerais
+  if (state.view !== "project") { Notes.render(); return; }
+
   const el = document.getElementById("details");
   const p = selected();
 
@@ -977,6 +980,12 @@ function openNewMenu(x, y) {
 }
 
 document.addEventListener("contextmenu", e => {
+  const note = e.target.closest("[data-note]");
+  if (note && !e.target.closest(".note-body a")) {
+    e.preventDefault();
+    Notes.openMenu(note, e.clientX, e.clientY);
+    return;
+  }
   const goal = e.target.closest("[data-goal]");
   if (goal && !goal.classList.contains("editing")) {
     e.preventDefault();
@@ -1403,6 +1412,7 @@ document.addEventListener("keydown", e => {
 save();
 render();
 Daily.init();
+Notes.init();
 Sync.init();
 
 /* ---------- Atualização automática ----------

@@ -30,6 +30,8 @@ projetos aparecem em qualquer computador ou celular.
   texto rico: negrito, itálico, listas, tamanho de texto e links
 - **Cumprimento** que muda com a hora (boa madrugada, bom dia, boa tarde, boa noite) e usa o seu nome.
   Clique no nome pra mudar
+- **Anotações gerais**: no Início, o painel da direita guarda links e lembretes que não são de
+  nenhum projeto. Só título e o anexo (um texto ou um link)
 - **Metas diárias** no Início: o que você quer fazer todo dia, com um check por dia, sequência de dias
   seguidos e os últimos 7 dias. Virou o dia, tudo aparece desmarcado de novo
 - **Lembretes**: marque um item como *Lembrete* e ele vira só uma anotação, fora da contagem
@@ -39,7 +41,7 @@ projetos aparecem em qualquer computador ou celular.
 - **Pomodoro** compacto no canto da tela, que soma o tempo de foco em cada projeto
 - **Login e sincronização**: as mudanças sobem sozinhas e chegam nos outros aparelhos
 - **Funciona sem internet**: guarda tudo no navegador e sincroniza quando a conexão volta
-- Clique com o botão direito num projeto, link ou meta pra editar ou excluir, e no espaço vazio do
+- Clique com o botão direito num projeto, link, meta ou anotação pra editar ou excluir, e no espaço vazio do
   menu lateral pra criar um projeto. O logo leva pro Início
 - Atalhos: `N` cria um projeto, `/` busca, `Espaço` inicia ou pausa o pomodoro
 
@@ -58,6 +60,7 @@ projetos aparecem em qualquer computador ou celular.
 | `script.js` | Projetos, tarefas, telas e pomodoro |
 | `links.js` | Aba Links e links anexados nas tarefas |
 | `daily.js` | Metas diárias do Início |
+| `notes.js` | Anotações gerais (painel da direita, no Início) |
 | `editor.js` | Editor de texto da descrição das tarefas |
 | `icons.js` | Ícones ilustrados dos projetos |
 | `sync.js` | Login e sincronização com o Supabase |
