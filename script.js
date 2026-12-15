@@ -1319,3 +1319,28 @@ document.addEventListener("keydown", e => {
 save();
 render();
 Sync.init();
+
+/* ---------- Atualização automática ----------
+   O navegador guarda os arquivos do site por alguns minutos. A versão publicada
+   fica em version.txt (sempre igual ao ?v= do index.html). Se ela mudou, a
+   página recarrega sozinha, mas só quando você não está editando nem focando. */
+const APP_VERSION = new URL(document.currentScript.src).searchParams.get("v");
+
+async function checkUpdate() {
+  if (location.protocol === "file:") return;
+  try {
+    const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const latest = (await r.text()).trim();
+    if (!latest || latest === APP_VERSION) return;
+    if (sessionStorage.getItem("mindroom.reloadedFor") === latest) return;  // evita loop
+    const busy = state.editingDesc || state.editingProjDesc || state.composerOpen || state.linkFormOpen ||
+      !document.getElementById("modal").hidden || popConfirm || timer.running;
+    if (busy) return;  // tenta de novo na próxima checagem
+    sessionStorage.setItem("mindroom.reloadedFor", latest);
+    location.reload();
+  } catch { /* sem internet: tenta depois */ }
+}
+checkUpdate();
+window.addEventListener("focus", checkUpdate);
+setInterval(checkUpdate, 5 * 60 * 1000);

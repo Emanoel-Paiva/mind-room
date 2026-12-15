@@ -57,6 +57,7 @@ projetos aparecem em qualquer computador ou celular.
 | `sync.js` | Login e sincronização com o Supabase |
 | `config.js` | Endereço e chave pública do Supabase |
 | `img/` | Logo e ícones da aba do navegador |
+| `version.txt` | Versão publicada. Ao mudar algo, aumente esse número **e** o `?v=` no `index.html`: quem estiver com o site aberto recebe a atualização sozinho |
 | `CONFIGURAR-SUPABASE.md` | Passo a passo pra criar o seu Supabase |
 
 ## Segurança
