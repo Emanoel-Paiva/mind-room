@@ -98,6 +98,8 @@ Depois publique o site. No [README](README.md#publicar-no-github-pages) tem o pa
 - **Mudou em outro aparelho?** A mudança aparece em até 15 segundos, ou na hora quando você volta pra aba.
 - Se o mesmo projeto for mexido em dois aparelhos ao mesmo tempo, vale o que foi salvo por último.
 - **Só é excluído da conta o que você exclui** clicando em excluir.
+- **Cópia de segurança:** no botão **Salvo** dá pra **Baixar cópia de segurança** (um arquivo .json com tudo)
+  e **Importar cópia de segurança** (só acrescenta os projetos que não estão na conta, nunca apaga nada).
 - **Projetos antigos no navegador:** versões antigas do app guardavam projetos no navegador. Se algum
   deles não estiver na conta, aparece uma bolinha laranja no botão **Salvo** e a opção
   **Recuperar projetos deste navegador**.

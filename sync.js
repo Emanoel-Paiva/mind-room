@@ -366,6 +366,58 @@ const Sync = (() => {
     };
   }
 
+  /* ---------- Cópia de segurança em arquivo (.json) ---------- */
+  function exportCopy() {
+    const data = { mindroom: "copia", exportedAt: new Date().toISOString(), projects, daily, notes: notesDoc };
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
+    a.download = `mind-room-copia-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  // Junta os projetos do arquivo com os da conta: só acrescenta, nunca apaga nem troca nada
+  function importCopy(anchor) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      let list;
+      try {
+        const data = JSON.parse(await file.text());
+        list = (Array.isArray(data) ? data : data.projects || []).filter(p => p && p.id && p.name && !SPECIAL_IDS.includes(p.id));
+      } catch (e) { toast("Esse arquivo não é uma cópia do Mind Room"); return; }
+      const novos = list.filter(p => !projects.some(x => x.id === p.id));
+      if (!novos.length) { toast(list.length ? "Todos os projetos desse arquivo já estão na sua conta" : "Nenhum projeto nesse arquivo"); return; }
+      closeConfirm();
+      const pop = document.createElement("div");
+      pop.className = "confirm-pop restore-pop";
+      pop.innerHTML = `
+        <div class="confirm-title">Importar ${novos.length} projeto${novos.length === 1 ? "" : "s"}?</div>
+        <div class="confirm-detail">Eles vão pra sua conta. Nada do que já está nela é apagado ou trocado.</div>
+        <ul class="restore-list">${novos.map(p => `<li>${esc(p.name)} <span>${(p.tasks || []).length} tarefa${(p.tasks || []).length === 1 ? "" : "s"}</span></li>`).join("")}</ul>
+        <div class="confirm-actions">
+          <button type="button" class="confirm-no">Cancelar</button>
+          <button type="button" class="confirm-save">Importar</button>
+        </div>`;
+      placePop(pop, anchor);
+      anchor.classList.add("confirming");
+      popConfirm = { pop, anchor };
+      pop.querySelector(".confirm-no").onclick = closeConfirm;
+      pop.querySelector(".confirm-save").onclick = () => {
+        closeConfirm();
+        const back = novos.map(p => { p = migrate(JSON.parse(JSON.stringify(p))); touch(p); return p; });
+        projects.push(...back);
+        save();
+        render();
+        toast(`${back.length} projeto${back.length === 1 ? " importado" : "s importados"} pra sua conta`);
+      };
+    };
+    input.click();
+  }
+
   /* ---------- Botão da conta (no alto, à direita) ---------- */
   const ICONS_SYNC = {
     ok: '<svg viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4a7.5 7.5 0 0 0-6.65 4.04A6 6 0 0 0 6 20h13a5 5 0 0 0 .35-9.96ZM10 17l-3.5-3.5 1.41-1.41L10 14.17l5.09-5.09 1.41 1.41L10 17Z"/></svg>',
@@ -407,6 +459,8 @@ const Sync = (() => {
       ${status === "error" && message ? `<div class="account-err">${esc(message)}</div>` : ""}
       ${n ? `<button type="button" data-acc="restore" class="accent"><svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3Zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8H12Z"/></svg><span>Recuperar projetos deste navegador (${n})</span></button>` : ""}
       <button type="button" data-acc="sync">${ICONS_SYNC.syncing}<span>Atualizar agora</span></button>
+      <button type="button" data-acc="export"><svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2Zm7-18-5.5 5.5 1.42 1.42L11 5.83V16h2V5.83l3.08 3.09 1.42-1.42L12 2Z"/></svg><span>Baixar cópia de segurança</span></button>
+      <button type="button" data-acc="import"><svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2Zm7-4 5.5-5.5-1.42-1.42L13 12.17V2h-2v10.17L7.92 9.08 6.5 10.5 12 16Z"/></svg><span>Importar cópia de segurança</span></button>
       <button type="button" data-acc="out" class="danger"><svg viewBox="0 0 24 24"><path d="M10 17v-3H3v-4h7V7l5 5-5 5Zm9 2V5h-7V3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7v-2h7Z"/></svg><span>Sair da conta</span></button>`;
     document.body.appendChild(el);
     const r = btn.getBoundingClientRect();
@@ -416,6 +470,8 @@ const Sync = (() => {
     ctxMenu = { el, item: btn };
     el.querySelector('[data-acc="restore"]')?.addEventListener("click", () => { closeCtxMenu(); restoreLeftovers(btn); });
     el.querySelector('[data-acc="sync"]').onclick = () => { closeCtxMenu(); sync(); };
+    el.querySelector('[data-acc="export"]').onclick = () => { closeCtxMenu(); exportCopy(); };
+    el.querySelector('[data-acc="import"]').onclick = () => { closeCtxMenu(); importCopy(btn); };
     el.querySelector('[data-acc="out"]').onclick = () => { closeCtxMenu(); signOut(btn); };
   }
 
