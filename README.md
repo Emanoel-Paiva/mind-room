@@ -55,7 +55,9 @@ encontra as mesmas coisas em qualquer navegador, computador ou celular.
   anotações: ao abrir o site, tudo é carregado da conta. Por isso, abrir em outro navegador ou
   aparelho nunca sobrescreve nem apaga nada.
 - Cada mudança vai pra conta em menos de um segundo. O que mudou em outro aparelho aparece em até
-  15 segundos, ou na hora quando você volta pra aba.
+  15 segundos, ou na hora quando você volta pra aba. Pra gastar pouca internet (e caber folgado no plano grátis
+  do Supabase), essa checagem baixa só o "carimbo" de quando cada item mudou, e o conteúdo só do que
+  mudou de verdade.
 - **Só é excluído o que você exclui** clicando em excluir.
 - O site precisa de internet pra abrir. Se a internet cair com ele aberto, o botão **Salvo** (no alto,
   à direita) mostra "Sem internet" e as mudanças sobem sozinhas quando ela voltar.

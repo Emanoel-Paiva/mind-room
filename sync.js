@@ -6,7 +6,8 @@
    - Cada projeto é uma linha na tabela "projects" (só o dono enxerga, por causa do RLS).
      As metas diárias (__daily) e as anotações gerais (__notes) são linhas com id fixo.
    - Mudanças vão pra conta ~0,8 s depois de feitas. O que mudou em outro aparelho
-     chega ao voltar pra aba e a cada 15 s.
+     chega ao voltar pra aba e a cada 15 s (a checagem baixa só os carimbos, e o conteúdo
+     só do que mudou, pra gastar pouca internet).
    - Só é excluído da conta o que você excluiu clicando em excluir.
    ========================================================= */
 
@@ -26,6 +27,7 @@ const Sync = (() => {
   let loaded = false;                  // já carregou da conta?
   let timer = null, busy = false, again = false, renderLater = false;
   let serverSig = {};                  // id -> "assinatura" do que está na conta agora
+  let stamps = {};                     // id -> carimbo (updated_at) da linha na conta, pra saber o que mudou
   const deletedIds = new Set();        // você excluiu aqui e a exclusão ainda não foi pra conta
 
   // "Assinatura" de um documento: muda sempre que qualquer coisa nele muda
@@ -129,7 +131,7 @@ const Sync = (() => {
     showLoading();
     for (let attempt = 0; !loaded; attempt++) {
       try {
-        await pull();
+        await pull(true);
         loaded = true;
       } catch (e) {
         console.warn("Carregar:", e);
@@ -227,57 +229,75 @@ const Sync = (() => {
     }
   }
 
-  // Busca tudo da conta. A conta manda; só o que você mudou aqui e ainda não subiu é mantido.
-  async function pull() {
-    const { data: rows, error } = await sb.from("projects").select("id, data, updated_at, deleted");
-    if (error) throw error;
+  // Busca o que mudou na conta. A conta manda; só o que você mudou aqui e ainda não subiu é mantido.
+  // Pra gastar pouca internet: na checagem de rotina vem só o "carimbo" de cada linha (id + updated_at),
+  // e o conteúdo completo é baixado só das linhas cujo carimbo mudou. Ao abrir, vem tudo.
+  async function fetchRows(full) {
+    const ask = q => q.then(({ data, error }) => { if (error) throw error; return data || []; });
+    if (full) return ask(sb.from("projects").select("id, data, updated_at, deleted"));
+    const rows = await ask(sb.from("projects").select("id, updated_at, deleted"));
+    const need = rows.filter(r => !r.deleted && stamps[r.id] !== r.updated_at).map(r => r.id);
+    if (!need.length) return rows;
+    const got = new Map((await ask(sb.from("projects").select("id, data, updated_at, deleted").in("id", need))).map(r => [r.id, r]));
+    return rows.map(r => got.get(r.id) || r);
+  }
+
+  async function pull(full = false) {
+    const rows = await fetchRows(full);
     let changed = false;
-    const live = new Map((rows || []).filter(r => !r.deleted && r.data).map(r => [r.id, r]));
+    // Linhas que existem na conta. Sem "data" = não mudou desde a última vez (fica o que já está aqui)
+    const live = new Map(rows.filter(r => !r.deleted && (r.data || r.data === undefined)).map(r => [r.id, r]));
+    rows.filter(r => r.deleted).forEach(r => delete stamps[r.id]);
 
     // Projetos
     const next = [];
     for (const [id, r] of live) {
       if (SPECIAL_IDS.includes(id) || deletedIds.has(id)) continue;
       const local = projects.find(p => p.id === id);
+      if (r.data === undefined) { if (local) next.push(local); continue; }
       if (local && isDirty(local)) { next.push(local); continue; }    // mudança daqui ainda não subiu
       const p = migrate(r.data);
       serverSig[id] = sig(p);
+      stamps[id] = r.updated_at;
       if (!local || sig(local) !== serverSig[id]) changed = true;
       next.push(p);
     }
     for (const p of projects) {
       if (live.has(p.id) || SPECIAL_IDS.includes(p.id)) continue;
-      if (serverSig[p.id] === undefined) next.push(p);                // criado aqui, ainda não subiu
-      else { delete serverSig[p.id]; changed = true; }                // excluído em outro aparelho
+      if (stamps[p.id] === undefined && serverSig[p.id] === undefined) next.push(p);   // criado aqui, ainda não subiu
+      else { delete serverSig[p.id]; delete stamps[p.id]; changed = true; }          // excluído em outro aparelho
     }
     projects = next;
 
     // Metas diárias e anotações gerais
     for (const s of SPECIAL) {
       const r = live.get(s.id);
-      if (!r) continue;
+      if (!r || r.data === undefined) continue;
       const local = s.get();
       if (loaded && (local.updatedAt || serverSig[s.id]) && isDirty(local)) continue;   // mudança daqui ainda não subiu
       const d = s.migrate(r.data);
       serverSig[s.id] = sig(d);
+      stamps[s.id] = r.updated_at;
       if (sig(local) !== serverSig[s.id]) { s.set(d); changed = true; }
     }
     return changed;
   }
 
   async function push() {
-    const now = Date.now();
+    let now = Date.now();
+    // Cada envio ganha um carimbo novo, pra os outros aparelhos saberem que mudou
+    const stamp = () => (now = Math.max(now + 1, Date.now()));
     const up = docs().filter(isDirty).map(d => ({ s: sig(d), row: {
-      user_id: user.id, id: d.id, data: JSON.parse(JSON.stringify(d)), updated_at: d.updatedAt || now, deleted: false,
+      user_id: user.id, id: d.id, data: JSON.parse(JSON.stringify(d)), updated_at: stamp(), deleted: false,
     } }));
     const gone = [...deletedIds];
-    const rows = [...up.map(u => u.row), ...gone.map(id => ({ user_id: user.id, id, data: null, updated_at: now, deleted: true }))];
+    const rows = [...up.map(u => u.row), ...gone.map(id => ({ user_id: user.id, id, data: null, updated_at: stamp(), deleted: true }))];
     if (!rows.length) return;
 
     const { error } = await sb.from("projects").upsert(rows, { onConflict: "user_id,id" });
     if (error) throw error;
-    up.forEach(u => (serverSig[u.row.id] = u.s));
-    gone.forEach(id => { delete serverSig[id]; deletedIds.delete(id); });
+    up.forEach(u => { serverSig[u.row.id] = u.s; stamps[u.row.id] = u.row.updated_at; });
+    gone.forEach(id => { delete serverSig[id]; delete stamps[id]; deletedIds.delete(id); });
   }
 
   // Você está no meio de alguma edição? (aí a tela só é redesenhada depois)
